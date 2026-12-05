@@ -207,10 +207,19 @@ static inline u16 get_unused_desc(struct virtqueue_split *vq)
 static inline void put_unused_desc_chain(struct virtqueue_split *vq, u16 idx)
 {
     u16 start = idx;
+    u32 steps = 0;
+
+    if (idx >= (u16)vq->vring.num) {
+        return;
+    }
 
     vq->opaque[idx] = NULL;
     while (vq->vring.desc[idx].flags & VIRTQ_DESC_F_NEXT) {
-        idx = vq->vring.desc[idx].next;
+        u16 next = vq->vring.desc[idx].next;
+        if (++steps >= vq->vring.num || next >= (u16)vq->vring.num) {
+            return;
+        }
+        idx = next;
         vq->num_unused++;
     }
 
