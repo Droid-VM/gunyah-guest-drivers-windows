@@ -11,7 +11,7 @@ extern "C" {
 #include "ViosndRdma.h"
 
 #define VIOSND_MAX_BARS PCI_TYPE0_ADDRESSES
-#define VIOSND_CONTROL_TIMEOUT_MS 5000u
+#define VIOSND_CONTROL_TIMEOUT_MS 10000u
 #define VIOSND_CONTROL_POLL_DELAY_US 1000u
 #define VIOSND_CONTROL_RENOTIFY_US 100000u
 #define VIOSND_CONTROL_STATUS_RETRY_COUNT 4u
@@ -225,10 +225,33 @@ ViosndAllocateDmaBuffer(
          * control messages and staged PCM periods all have to land here. */
         block->Va = ViosndRdmaAlloc(&Device->Rdma, roundedSize, &block->LogicalAddress);
     } else {
+#if defined(_ARM64_) || defined(ARM64)
+        /* On ARM64 without ACPI _CCA=1, HAL AllocateCommonBuffer silently
+         * downgrades CacheEnabled=TRUE to MmNonCached, causing a Guest-NC vs
+         * Host-WB cacheability mismatch on Gunyah/KVM where vring.avail->idx
+         * and vring.used->idx stall until host cacheline eviction. Allocate
+         * true Normal Write-Back Inner-Shareable (MmCached) contiguous RAM,
+         * matching rdmapool and crosvm's host mapping. */
+        PHYSICAL_ADDRESS lowAddr;
+        PHYSICAL_ADDRESS highAddr;
+        PHYSICAL_ADDRESS boundaryAddr;
+        lowAddr.QuadPart = 0;
+        highAddr.QuadPart = MAXLONGLONG;
+        boundaryAddr.QuadPart = 0;
+        block->Va = MmAllocateContiguousMemorySpecifyCache(roundedSize,
+                                                          lowAddr,
+                                                          highAddr,
+                                                          boundaryAddr,
+                                                          MmCached);
+        if (block->Va != NULL) {
+            block->LogicalAddress = MmGetPhysicalAddress(block->Va);
+        }
+#else
         block->Va = Device->DmaAdapter->DmaOperations->AllocateCommonBuffer(Device->DmaAdapter,
                                                                             (ULONG)roundedSize,
                                                                             &block->LogicalAddress,
                                                                             FALSE);
+#endif
     }
     if (block->Va == NULL) {
         ExFreePoolWithTag(block, VIOSND_POOL_TAG);
@@ -263,12 +286,18 @@ ViosndFreeDmaBuffer(
             previous->Next = current->Next;
             if (block->FromPool) {
                 ViosndRdmaFree(&Device->Rdma, block->Va, block->Size);
-            } else if (Device->DmaAdapter != NULL) {
-                Device->DmaAdapter->DmaOperations->FreeCommonBuffer(Device->DmaAdapter,
-                                                                    (ULONG)block->Size,
-                                                                    block->LogicalAddress,
-                                                                    block->Va,
-                                                                    FALSE);
+            } else {
+#if defined(_ARM64_) || defined(ARM64)
+                MmFreeContiguousMemorySpecifyCache(block->Va, block->Size, MmCached);
+#else
+                if (Device->DmaAdapter != NULL) {
+                    Device->DmaAdapter->DmaOperations->FreeCommonBuffer(Device->DmaAdapter,
+                                                                        (ULONG)block->Size,
+                                                                        block->LogicalAddress,
+                                                                        block->Va,
+                                                                        FALSE);
+                }
+#endif
             }
             ExFreePoolWithTag(block, VIOSND_POOL_TAG);
             return;
@@ -1239,7 +1268,11 @@ ViosndControlStatusCommandEx(
             break;
         }
 
-        if (response.code == 0 && attempt + 1 < VIOSND_CONTROL_STATUS_RETRY_COUNT) {
+        if (response.code == 0 &&
+            command != VIRTIO_SND_R_PCM_START &&
+            command != VIRTIO_SND_R_PCM_STOP &&
+            command != VIRTIO_SND_R_PCM_RELEASE &&
+            attempt + 1 < VIOSND_CONTROL_STATUS_RETRY_COUNT) {
             VIOSND_LOG(DPFLTR_IHVDRIVER_ID,
                        DPFLTR_WARNING_LEVEL,
                        "viosnd: zero pcm status command=0x%x attempt=%u retrying\n",
@@ -1477,12 +1510,18 @@ ViosndDestroyDevice(
         PVIOSND_DMA_BLOCK block = CONTAINING_RECORD(entry, VIOSND_DMA_BLOCK, Entry);
         if (block->FromPool) {
             ViosndRdmaFree(&Device->Rdma, block->Va, block->Size);
-        } else if (Device->DmaAdapter != NULL) {
-            Device->DmaAdapter->DmaOperations->FreeCommonBuffer(Device->DmaAdapter,
-                                                                (ULONG)block->Size,
-                                                                block->LogicalAddress,
-                                                                block->Va,
-                                                                FALSE);
+        } else {
+#if defined(_ARM64_) || defined(ARM64)
+            MmFreeContiguousMemorySpecifyCache(block->Va, block->Size, MmCached);
+#else
+            if (Device->DmaAdapter != NULL) {
+                Device->DmaAdapter->DmaOperations->FreeCommonBuffer(Device->DmaAdapter,
+                                                                    (ULONG)block->Size,
+                                                                    block->LogicalAddress,
+                                                                    block->Va,
+                                                                    FALSE);
+            }
+#endif
         }
         ExFreePoolWithTag(block, VIOSND_POOL_TAG);
     }

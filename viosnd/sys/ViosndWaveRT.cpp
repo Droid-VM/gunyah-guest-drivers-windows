@@ -15,18 +15,9 @@ enum {
 #define VIOSND_MAX_OUTSTANDING_PACKETS 12u
 
 #define VIOSND_RENDER_IO_POOL_SIZE VIOSND_MAX_OUTSTANDING_PACKETS
-#define VIOSND_RENDER_TARGET_OUTSTANDING_PACKETS 8u
-/* How much audio the render pump keeps in flight. Two packets is ~21ms at the
- * default 2048-byte period, and anything that keeps the pump off the CPU for
- * longer than that is an underrun: crosvm finds the TX queue empty, writes a
- * period of silence, and that gap is the click. On a Gunyah pVM the guest has no
- * display driver at all -- DWM composites and video decodes in software -- so
- * 21ms scheduling gaps are ordinary, and the clicks track content complexity
- * rather than anything in the audio path (which carries raw PCM end to end).
- * Six packets is ~64ms of slack, at the cost of ~40ms more latency, which the OS
- * hides through the audio clock position. Still bounded by NotificationCount - 1:
- * the pump must never send a packet the OS has not written yet. */
-#define VIOSND_RENDER_CYCLIC_OUTSTANDING_PACKETS 6u
+#define VIOSND_RENDER_TARGET_OUTSTANDING_PACKETS 10u
+/* How much audio the render pump keeps in flight. */
+#define VIOSND_RENDER_CYCLIC_OUTSTANDING_PACKETS 10u
 #define VIOSND_RENDER_FALLBACK_OUTSTANDING_PACKETS 6u
 #define VIOSND_RENDER_START_PREROLL_PACKETS 2u
 #define VIOSND_RENDER_CYCLIC_PREROLL_PACKETS VIOSND_RENDER_START_PREROLL_PACKETS
@@ -37,8 +28,8 @@ enum {
 #define VIOSND_RENDER_POLL_INTERVAL_US 1000LL
 #define VIOSND_CAPTURE_POLL_INTERVAL_US 1000LL
 #define VIOSND_CAPTURE_STOP_RECLAIM_POLLS 2u
-#define VIOSND_CAPTURE_STOP_TIMEOUT_MS 50LL
-#define VIOSND_RENDER_STOP_TIMEOUT_MS 250LL
+#define VIOSND_CAPTURE_STOP_TIMEOUT_MS 5000LL
+#define VIOSND_RENDER_STOP_TIMEOUT_MS 5000LL
 #define VIOSND_CAPTURE_SOFTWARE_GAIN 1
 #define VIOSND_CAPTURE_NOISE_GATE_PEAK 0u
 #define VIOSND_PERIODIC_LOG_MASK 0x1ffu
@@ -574,8 +565,13 @@ private:
     PVOID m_Buffer;
     ULONG m_BufferSize;
     ULONG m_NotificationCount;
+    ULONG m_OsNotificationCount;
+    ULONG m_SubPacketsPerOsPacket;
+    ULONG m_OsPacketSize;
     ULONG m_PacketSize;
     ULONG m_PacketNumber;
+    ULONG m_RenderSubPacketsCompleted;
+    ULONG m_CaptureSubPacketsCompleted;
     ULONG m_LastOsWritePacket;
     ULONG m_NextSubmitPacket;
     ULONG m_NextReadPacket;
@@ -703,8 +699,13 @@ CViosndMiniportWaveRTStream::CViosndMiniportWaveRTStream(
     m_Buffer(NULL),
     m_BufferSize(0),
     m_NotificationCount(0),
+    m_OsNotificationCount(0),
+    m_SubPacketsPerOsPacket(1),
+    m_OsPacketSize(0),
     m_PacketSize(0),
     m_PacketNumber(0),
+    m_RenderSubPacketsCompleted(0),
+    m_CaptureSubPacketsCompleted(0),
     m_LastOsWritePacket(MAXULONG),
     m_NextSubmitPacket(0),
     m_NextReadPacket(0),
@@ -1102,9 +1103,18 @@ CViosndMiniportWaveRTStream::ReclaimRenderPackets(_Inout_ PULONG SubmittedSinceL
                 }
                 m_Position += sourceBytes;
                 m_LastCompletionQpc = KeQueryPerformanceCounter(NULL).QuadPart;
-                m_PacketNumber++;
+                m_RenderSubPacketsCompleted++;
                 (*SubmittedSinceLog)++;
-                if ((m_PacketNumber & VIOSND_PERIODIC_LOG_MASK) == 0 ||
+                {
+                    ULONG sub = max(m_SubPacketsPerOsPacket, 1u);
+                    if ((m_RenderSubPacketsCompleted % sub) == 0) {
+                        m_PacketNumber++;
+                        if (m_NotificationEvent != NULL) {
+                            KeSetEvent(m_NotificationEvent, IO_NO_INCREMENT, FALSE);
+                        }
+                    }
+                }
+                if ((m_RenderSubPacketsCompleted & VIOSND_PERIODIC_LOG_MASK) == 0 ||
                     latencyBytes > m_PacketSize * 4) {
                     VIOSND_LOG(DPFLTR_IHVDRIVER_ID,
                                DPFLTR_ERROR_LEVEL,
@@ -1119,9 +1129,6 @@ CViosndMiniportWaveRTStream::ReclaimRenderPackets(_Inout_ PULONG SubmittedSinceL
                                m_NextSubmitPacket,
                                m_LastOsWritePacket,
                                m_RenderFallbackActive);
-                }
-                if (m_NotificationEvent != NULL) {
-                    KeSetEvent(m_NotificationEvent, IO_NO_INCREMENT, FALSE);
                 }
             }
         } else {
@@ -1145,42 +1152,35 @@ VOID
 CViosndMiniportWaveRTStream::CancelRenderWrites(_In_ NTSTATUS FailureStatus)
 {
     ULONG reclaimed = 0;
-    ULONG detached = 0;
 
+    UNREFERENCED_PARAMETER(FailureStatus);
     if (m_Capture) {
         return;
     }
 
-    ReclaimRenderPackets(&reclaimed);
-
-    while (m_OutstandingWrites != 0) {
-        PVIOSND_PCM_IO io = NULL;
-        NTSTATUS status = ViosndDetachUnusedWritePcm(m_Device, &io);
-
-        if (!NT_SUCCESS(status)) {
+    /* Never call virtqueue_detach_unused_buf() on a live virtqueue: the host
+     * may still hold and later complete those descriptors into vring.used,
+     * causing put_unused_desc_chain() to double-free them into a cyclic free
+     * list and spin forever under TxQueueMutex. After VIRTIO_SND_R_PCM_RELEASE
+     * the device returns all completed TX buffers via vring.used, so drain
+     * them through ReclaimRenderPackets() only. */
+    for (ULONG poll = 0; poll < 50u; ++poll) {
+        ReclaimRenderPackets(&reclaimed);
+        if (m_OutstandingWrites == 0) {
             break;
         }
-
-        if (m_OutstandingWrites != 0) {
-            m_OutstandingWrites--;
-        }
-        detached++;
-
-        if (io != NULL && m_RenderIoFreeCount < VIOSND_RENDER_IO_POOL_SIZE) {
-            m_RenderIoPool[m_RenderIoFreeCount++] = io;
-        } else {
-            ViosndFreeWritePcmIo(m_Device, io);
-        }
+        LARGE_INTEGER delay;
+        delay.QuadPart = -(10LL * 1000LL);
+        KeDelayExecutionThread(KernelMode, FALSE, &delay);
     }
 
-    if (reclaimed != 0 || detached != 0 || m_OutstandingWrites != 0) {
+    if (reclaimed != 0 || m_OutstandingWrites != 0) {
         VIOSND_LOG(DPFLTR_IHVDRIVER_ID,
                    DPFLTR_ERROR_LEVEL,
-                   "viosnd: stream %u render startup cleanup failure=0x%08x reclaimed=%u detached=%u outstanding=%u free=%u\n",
+                   "viosnd: stream %u render cleanup failure=0x%08x reclaimed=%u outstanding=%u free=%u\n",
                    m_StreamId,
                    FailureStatus,
                    reclaimed,
-                   detached,
                    m_OutstandingWrites,
                    m_RenderIoFreeCount);
     }
@@ -1420,15 +1420,27 @@ CViosndMiniportWaveRTStream::ReclaimCapturePackets()
                 RtlZeroMemory(destination + bytesRead, m_PacketSize - bytesRead);
             }
 
-            m_PacketNumber = packetNumber + 1;
+            m_CaptureSubPacketsCompleted = packetNumber + 1;
             m_Position += m_PacketSize;
-            m_OutstandingWrites = m_PacketNumber - m_NextReadPacket;
-            if (m_OutstandingWrites > m_NotificationCount) {
-                ULONG droppedPackets = m_OutstandingWrites - m_NotificationCount;
+            {
+                ULONG sub = max(m_SubPacketsPerOsPacket, 1u);
+                ULONG osNotif = max(m_OsNotificationCount, 1u);
+                ULONG completedOsPackets = m_CaptureSubPacketsCompleted / sub;
 
-                m_NextReadPacket += droppedPackets;
-                m_OutstandingWrites = m_NotificationCount;
-                m_CaptureOverflows += droppedPackets;
+                if (completedOsPackets > m_PacketNumber) {
+                    m_PacketNumber = completedOsPackets;
+                    m_OutstandingWrites = m_PacketNumber - m_NextReadPacket;
+                    if (m_OutstandingWrites > osNotif) {
+                        ULONG droppedPackets = m_OutstandingWrites - osNotif;
+
+                        m_NextReadPacket += droppedPackets;
+                        m_OutstandingWrites = osNotif;
+                        m_CaptureOverflows += droppedPackets;
+                    }
+                    if (m_NotificationEvent != NULL) {
+                        KeSetEvent(m_NotificationEvent, IO_NO_INCREMENT, FALSE);
+                    }
+                }
             }
 
             if ((packetNumber & 0x7f) == 0 || bytesRead == 0 || latencyBytes > m_PacketSize * 4) {
@@ -1448,10 +1460,6 @@ CViosndMiniportWaveRTStream::ReclaimCapturePackets()
                            m_OutstandingWrites,
                            m_NextReadPacket,
                            m_CaptureOverflows);
-            }
-
-            if (m_NotificationEvent != NULL) {
-                KeSetEvent(m_NotificationEvent, IO_NO_INCREMENT, FALSE);
             }
         } else {
             VIOSND_LOG(DPFLTR_IHVDRIVER_ID,
@@ -1623,81 +1631,12 @@ CViosndMiniportWaveRTStream::GetRenderClockPosition()
 VOID
 CViosndMiniportWaveRTStream::MaybeSwitchRenderFallback()
 {
-    LARGE_INTEGER qpc;
-    LONGLONG elapsedQpc;
-    ULONGLONG elapsedMs;
-    ULONGLONG completedBytes;
-    ULONGLONG expectedBytes;
-    /* Same reason as the clock: how far behind the stream is can only be measured against its
-     * own frame size. */
-    const ULONGLONG bytesPerSecond =
-        (ULONGLONG)m_WaveFormat.SampleRate * ViosndFrameBytes(&m_WaveFormat);
-
-    /* The fallback is a 16kHz 16-bit stereo mode, and the downsampler that feeds it reads and
-     * writes SHORTs. It has nothing to say about a stream of another shape, so it does not run
-     * for one rather than producing something shaped wrongly. */
-    if (m_WaveFormat.ContainerBits != 16 || m_WaveFormat.Channels != 2 || m_WaveFormat.Float) {
-        return;
-    }
-
-    if (m_Capture ||
-        m_RenderFallbackAttempted ||
-        m_State != KSSTATE_RUN ||
-        m_QpcFrequency <= 0) {
-        return;
-    }
-
-    qpc = KeQueryPerformanceCounter(NULL);
-    if (m_FallbackMonitorStartQpc == 0) {
-        m_FallbackMonitorStartQpc = qpc.QuadPart;
-        m_FallbackMonitorStartPosition = m_Position;
-        return;
-    }
-
-    elapsedQpc = qpc.QuadPart - m_FallbackMonitorStartQpc;
-    if (elapsedQpc <= 0) {
-        return;
-    }
-
-    elapsedMs = ((ULONGLONG)elapsedQpc * 1000u) / (ULONGLONG)m_QpcFrequency;
-    if (elapsedMs < VIOSND_FALLBACK_MONITOR_MS) {
-        return;
-    }
-
-    completedBytes = m_Position - m_FallbackMonitorStartPosition;
-    expectedBytes = ((ULONGLONG)elapsedQpc * bytesPerSecond) /
-                    (ULONGLONG)m_QpcFrequency;
-    if (expectedBytes == 0) {
-        return;
-    }
-
-    if ((completedBytes * 100u) >=
-        (expectedBytes * VIOSND_FALLBACK_TRIGGER_PERCENT)) {
-        if (!m_RenderFallbackActive) {
-            m_RenderFallbackAttempted = TRUE;
-            VIOSND_LOG(DPFLTR_IHVDRIVER_ID,
-                       DPFLTR_ERROR_LEVEL,
-                       "viosnd: stream %u render fallback not needed completed=%llu expected=%llu percent=%llu\n",
-                       m_StreamId,
-                       completedBytes,
-                       expectedBytes,
-                       (completedBytes * 100u) / expectedBytes);
-        } else {
-            VIOSND_LOG(DPFLTR_IHVDRIVER_ID,
-                       DPFLTR_ERROR_LEVEL,
-                       "viosnd: stream %u render fallback stable rate=%u completed=%llu expected=%llu percent=%llu\n",
-                       m_StreamId,
-                       VIOSND_FALLBACK_SAMPLE_RATE,
-                       completedBytes,
-                       expectedBytes,
-                       (completedBytes * 100u) / expectedBytes);
-            m_FallbackMonitorStartQpc = qpc.QuadPart;
-            m_FallbackMonitorStartPosition = m_Position;
-        }
-        return;
-    }
-
-    (VOID)SwitchRenderToFallback();
+    /* Disabled: asynchronously tearing down and reconfiguring the PCM stream
+     * from the worker thread (STOP -> RELEASE -> SET_PARAMS 16kHz -> START)
+     * races with SetState(KSSTATE_STOP) and causes StopRenderWorker() timeouts
+     * when the host backend briefly parks an idle endpoint (e.g. Android
+     * AAudioStream_close()). */
+    return;
 }
 
 NTSTATUS
@@ -1780,6 +1719,17 @@ CViosndMiniportWaveRTStream::SwitchRenderToFallback()
     return STATUS_SUCCESS;
 }
 
+static VOID
+ViosndHighResTickCallback(
+    _In_ PEX_TIMER Timer,
+    _In_opt_ PVOID Context)
+{
+    UNREFERENCED_PARAMETER(Timer);
+    if (Context != NULL) {
+        KeSetEvent((PKEVENT)Context, IO_NO_INCREMENT, FALSE);
+    }
+}
+
 VOID
 CViosndMiniportWaveRTStream::RenderWorkerLoop()
 {
@@ -1787,28 +1737,48 @@ CViosndMiniportWaveRTStream::RenderWorkerLoop()
     ULONG submittedSinceLog = 0;
     ULONG lastCompletedPackets = 0;
     ULONG targetOutstanding;
-    PVOID waitObjects[2];
+    KEVENT tickEvent;
+    PEX_TIMER hrTimer = NULL;
+    PVOID waitObjects[3];
+    ULONG waitCount = 2;
 
     KeSetPriorityThread(KeGetCurrentThread(), LOW_REALTIME_PRIORITY);
+    ExSetTimerResolution(10000u, TRUE);
     interval.QuadPart = -(10LL * VIOSND_RENDER_POLL_INTERVAL_US);
+    KeInitializeEvent(&tickEvent, SynchronizationEvent, FALSE);
+    hrTimer = ExAllocateTimer(ViosndHighResTickCallback,
+                              &tickEvent,
+                              EX_TIMER_HIGH_RESOLUTION);
     waitObjects[0] = &m_StopEvent;
     waitObjects[1] = &m_KickEvent;
+    if (hrTimer != NULL) {
+        EXT_SET_PARAMETERS setParams;
+        ExInitializeSetTimerParameters(&setParams);
+        ExSetTimer(hrTimer, -20000LL, 20000LL, &setParams);
+        waitObjects[2] = &tickEvent;
+        waitCount = 3;
+    }
 
     if (m_Capture) {
+        if (hrTimer != NULL) {
+            ExDeleteTimer(hrTimer, TRUE, TRUE, NULL);
+            hrTimer = NULL;
+        }
         CaptureWorkerLoop();
+        ExSetTimerResolution(0u, FALSE);
         return;
     }
 
     for (;;) {
         NTSTATUS waitStatus;
 
-        waitStatus = KeWaitForMultipleObjects(SIZEOF_ARRAY(waitObjects),
+        waitStatus = KeWaitForMultipleObjects(waitCount,
                                               waitObjects,
                                               WaitAny,
                                               Executive,
                                               KernelMode,
                                               FALSE,
-                                              &interval,
+                                              hrTimer != NULL ? NULL : &interval,
                                               NULL);
         if (waitStatus == STATUS_WAIT_0) {
             break;
@@ -1817,8 +1787,8 @@ CViosndMiniportWaveRTStream::RenderWorkerLoop()
         ViosndPollEvents(m_Device);
         ReclaimRenderPackets(&submittedSinceLog);
         MaybeSwitchRenderFallback();
-        if (m_PacketNumber != lastCompletedPackets) {
-            lastCompletedPackets = m_PacketNumber;
+        if (m_RenderSubPacketsCompleted != lastCompletedPackets) {
+            lastCompletedPackets = m_RenderSubPacketsCompleted;
             m_RenderStallLoops = 0;
         } else if (m_State == KSSTATE_RUN && m_OutstandingWrites != 0) {
             m_RenderStallLoops++;
@@ -1915,6 +1885,11 @@ CViosndMiniportWaveRTStream::RenderWorkerLoop()
         }
     }
 
+    if (hrTimer != NULL) {
+        ExDeleteTimer(hrTimer, TRUE, TRUE, NULL);
+        hrTimer = NULL;
+    }
+    ExSetTimerResolution(0u, FALSE);
     if (m_OutstandingWrites != 0) {
         VIOSND_LOG(DPFLTR_IHVDRIVER_ID,
                    DPFLTR_ERROR_LEVEL,
@@ -2001,8 +1976,8 @@ CViosndMiniportWaveRTStream::CaptureWorkerLoop()
         }
 
         ReclaimCapturePackets();
-        if (m_PacketNumber != lastCompletedPackets) {
-            lastCompletedPackets = m_PacketNumber;
+        if (m_CaptureSubPacketsCompleted != lastCompletedPackets) {
+            lastCompletedPackets = m_CaptureSubPacketsCompleted;
             m_CaptureStallLoops = 0;
         } else if (m_State == KSSTATE_RUN && m_CaptureInFlight != 0) {
             m_CaptureStallLoops++;
@@ -2192,16 +2167,32 @@ CViosndMiniportWaveRTStream::SetState(_In_ KSSTATE State)
             m_RunStartQpc = 0;
             m_LastCompletionQpc = 0;
             m_QpcFrequency = 0;
-            status = ConfigureNegotiatedPcm();
+            NTSTATUS cfgStatus = STATUS_NOT_SUPPORTED;
+            NTSTATUS poolStatus = STATUS_NOT_SUPPORTED;
+            NTSTATUS preStatus = STATUS_NOT_SUPPORTED;
+            NTSTATUS startStatus = STATUS_NOT_SUPPORTED;
+            NTSTATUS wrkStatus = STATUS_NOT_SUPPORTED;
+
+            cfgStatus = ConfigureNegotiatedPcm();
+            if (!NT_SUCCESS(cfgStatus)) {
+                (VOID)ViosndStopPcm(m_Device, m_StreamId);
+                (VOID)ViosndReleasePcm(m_Device, m_StreamId);
+                CancelRenderWrites(cfgStatus);
+                cfgStatus = ConfigureNegotiatedPcm();
+            }
+            status = cfgStatus;
             if (NT_SUCCESS(status)) {
-                status = AllocateRenderIoPool();
+                poolStatus = AllocateRenderIoPool();
+                status = poolStatus;
             }
             if (NT_SUCCESS(status)) {
                 ULONG prerollPackets = VIOSND_RENDER_START_PREROLL_PACKETS;
 
+                preStatus = STATUS_SUCCESS;
                 while (prerollPackets != 0 &&
                        m_OutstandingWrites < VIOSND_RENDER_START_PREROLL_PACKETS) {
-                    status = SubmitRenderSilencePacket(MAXULONG);
+                    preStatus = SubmitRenderSilencePacket(MAXULONG);
+                    status = preStatus;
                     if (!NT_SUCCESS(status)) {
                         break;
                     }
@@ -2218,7 +2209,19 @@ CViosndMiniportWaveRTStream::SetState(_In_ KSSTATE State)
                 }
             }
             if (NT_SUCCESS(status)) {
-                status = ViosndStartPcm(m_Device, m_StreamId);
+                startStatus = ViosndStartPcm(m_Device, m_StreamId);
+                if (startStatus == STATUS_NOT_SUPPORTED) {
+                    (VOID)ViosndStopPcm(m_Device, m_StreamId);
+                    (VOID)ViosndReleasePcm(m_Device, m_StreamId);
+                    CancelRenderWrites(startStatus);
+                    cfgStatus = ConfigureNegotiatedPcm();
+                    if (NT_SUCCESS(cfgStatus)) {
+                        startStatus = ViosndStartPcm(m_Device, m_StreamId);
+                    } else {
+                        startStatus = cfgStatus;
+                    }
+                }
+                status = startStatus;
             }
             if (NT_SUCCESS(status)) {
                 qpc = KeQueryPerformanceCounter(&frequency);
@@ -2227,7 +2230,8 @@ CViosndMiniportWaveRTStream::SetState(_In_ KSSTATE State)
                 m_LastCompletionQpc = qpc.QuadPart;
                 m_QpcFrequency = frequency.QuadPart;
                 m_State = State;
-                status = StartRenderWorker();
+                wrkStatus = StartRenderWorker();
+                status = wrkStatus;
                 if (!NT_SUCCESS(status)) {
                     ViosndStopPcm(m_Device, m_StreamId);
                     ViosndReleasePcm(m_Device, m_StreamId);
@@ -2243,31 +2247,26 @@ CViosndMiniportWaveRTStream::SetState(_In_ KSSTATE State)
                 m_State = oldState;
             }
 
-            /*
-             * The geometry the engine settled on, recorded where recording it works.
-             *
-             * This used to be taken from GetPosition, which is where the numbers are most
-             * obviously to hand -- and it never appeared, because that path runs above
-             * PASSIVE_LEVEL and the writer refuses there. The old code only ever got a value out
-             * by trying again every 256 queries until one landed. A state transition is the
-             * right place for it anyway: portcls calls SetState at PASSIVE_LEVEL, it happens
-             * once, and it is where the geometry becomes true. The capture side has said the
-             * same thing from the same place all along.
-             */
             {
-                WCHAR text[192];
+                WCHAR text[256];
 
                 if (NT_SUCCESS(RtlStringCchPrintfW(text,
                                                    SIZEOF_ARRAY(text),
-                                                   L"status=0x%08x packet=%u notif=%u buffer=%u "
-                                                   L"outstanding=%u next=%u preroll=%u",
+                                                   L"status=0x%08x cfg=0x%08x pool=0x%08x "
+                                                   L"pre=0x%08x start=0x%08x wrk=0x%08x "
+                                                   L"packet=%u notif=%u osNotif=%u sub=%u buffer=%u outstanding=%u",
                                                    status,
+                                                   cfgStatus,
+                                                   poolStatus,
+                                                   preStatus,
+                                                   startStatus,
+                                                   wrkStatus,
                                                    m_PacketSize,
                                                    m_NotificationCount,
+                                                   m_OsNotificationCount,
+                                                   m_SubPacketsPerOsPacket,
                                                    m_BufferSize,
-                                                   m_OutstandingWrites,
-                                                   m_NextSubmitPacket,
-                                                   m_RenderPrerollPackets))) {
+                                                   m_OutstandingWrites))) {
                     ViosndRecordDiag(m_Device, L"RenderStart", text);
                 }
             }
@@ -2285,9 +2284,13 @@ CViosndMiniportWaveRTStream::SetState(_In_ KSSTATE State)
              * remembered. The latch stays as a record of the fault having happened.
              */
             m_PacketNumber = 0;
+            m_RenderSubPacketsCompleted = 0;
+            m_CaptureSubPacketsCompleted = 0;
             m_NextSubmitPacket = 0;
             m_NextReadPacket = 0;
-            m_OutstandingWrites = 0;
+            if (m_Capture) {
+                m_OutstandingWrites = 0;
+            }
             m_CaptureInFlight = 0;
             m_CaptureOverflows = 0;
             m_CaptureStallLoops = 0;
@@ -2391,11 +2394,22 @@ CViosndMiniportWaveRTStream::SetState(_In_ KSSTATE State)
             (VOID)ViosndStopPcm(m_Device, m_StreamId);
             releaseStatus = ViosndReleasePcm(m_Device, m_StreamId);
             if (NT_SUCCESS(releaseStatus)) {
-                ReclaimCapturePackets();
-                detached = ViosndDetachUnusedReadPcm(m_Device);
-                m_CaptureInFlight = 0;
+                for (ULONG poll = 0; poll < 50u; ++poll) {
+                    ReclaimCapturePackets();
+                    if (m_CaptureInFlight == 0) {
+                        break;
+                    }
+                    LARGE_INTEGER delay;
+                    delay.QuadPart = -(10LL * 1000LL);
+                    KeDelayExecutionThread(KernelMode, FALSE, &delay);
+                }
+                detached = 0;
+                if (m_Capture) {
                 m_OutstandingWrites = 0;
-                FreeCaptureIoPool();
+            }
+                if (m_CaptureInFlight == 0) {
+                    FreeCaptureIoPool();
+                }
                 /*
                  * Deliberately not configuring the stream again here.
                  *
@@ -2463,8 +2477,10 @@ CViosndMiniportWaveRTStream::SetState(_In_ KSSTATE State)
             if (!workerStopped && m_WorkerStarted) {
                 workerStopped = StopRenderWorker();
             }
-            CancelRenderWrites(!NT_SUCCESS(stopStatus) ? stopStatus : releaseStatus);
-            FreeRenderIoPool();
+            if (workerStopped) {
+                CancelRenderWrites(!NT_SUCCESS(stopStatus) ? stopStatus : releaseStatus);
+                FreeRenderIoPool();
+            }
             VIOSND_LOG(DPFLTR_IHVDRIVER_ID,
                        DPFLTR_ERROR_LEVEL,
                        "viosnd: stream %u render stop/release done stop=0x%08x release=0x%08x workerStopped=%u outstanding=%u free=%u\n",
@@ -2486,12 +2502,16 @@ CViosndMiniportWaveRTStream::SetState(_In_ KSSTATE State)
             m_State = oldState;
         } else if (State == KSSTATE_STOP) {
             m_PacketNumber = 0;
+            m_RenderSubPacketsCompleted = 0;
+            m_CaptureSubPacketsCompleted = 0;
             m_LastOsWritePacket = MAXULONG;
             m_NextSubmitPacket = 0;
             m_NextReadPacket = 0;
             m_EosPacketNumber = MAXULONG;
             m_EosPacketLength = 0;
-            m_OutstandingWrites = 0;
+            if (m_Capture) {
+                m_OutstandingWrites = 0;
+            }
             m_RenderUnderruns = 0;
             m_RenderFallbackPackets = 0;
             m_RenderPrerollPackets = 0;
@@ -2611,7 +2631,8 @@ CViosndMiniportWaveRTStream::GetPosition(_Out_ PKSAUDIO_POSITION Position)
                                 ViosndCyclicTargetOutstandingPackets(m_NotificationCount) :
                                 ViosndTargetOutstandingPackets(m_NotificationCount);
     }
-    writeLead = (ULONGLONG)m_PacketSize * max(targetOutstanding, 1u);
+    writeLead = (ULONGLONG)m_PacketSize * min(max(targetOutstanding, 1u),
+                                              max(m_SubPacketsPerOsPacket, 1u));
     if (m_RenderFallbackActive) {
         writeLead *= 3u;
     }
@@ -2675,6 +2696,9 @@ CViosndMiniportWaveRTStream::AllocateAudioBuffer(
     m_PacketSize = ViosndPacketSizeFromNotificationCount(m_BufferSize,
                                                          m_NotificationCount,
                                                          m_PeriodBytes);
+    m_OsNotificationCount = m_NotificationCount;
+    m_SubPacketsPerOsPacket = 1;
+    m_OsPacketSize = m_PacketSize;
     *AudioBufferMdl = m_Mdl;
     *ActualSize = m_BufferSize;
     *OffsetFromFirstPage = 0;
@@ -2709,8 +2733,13 @@ CViosndMiniportWaveRTStream::FreeAudioBuffer(_In_opt_ PMDL AudioBufferMdl, _In_ 
         m_Buffer = NULL;
         m_BufferSize = 0;
         m_NotificationCount = 0;
+        m_OsNotificationCount = 0;
+        m_SubPacketsPerOsPacket = 1;
+        m_OsPacketSize = 0;
         m_PacketSize = 0;
         m_PacketNumber = 0;
+        m_RenderSubPacketsCompleted = 0;
+        m_CaptureSubPacketsCompleted = 0;
         m_LastOsWritePacket = MAXULONG;
         m_NextSubmitPacket = 0;
         m_NextReadPacket = 0;
@@ -2768,17 +2797,29 @@ CViosndMiniportWaveRTStream::AllocateBufferWithNotification(
 {
     ULONG allocationRequest;
     ULONG requestedNotificationCount;
-    ULONGLONG periodAlignedSize;
+    ULONG osUnitBytes;
+    ULONG subPerOsPacket;
+    ULONG minTotalBytes;
+    ULONGLONG totalSize;
 
-    requestedNotificationCount = NotificationCount != 0 ? NotificationCount :
-                                                          (VIOSND_DEFAULT_BUFFER_BYTES /
-                                                           VIOSND_DEFAULT_PERIOD_BYTES);
-    requestedNotificationCount = max(requestedNotificationCount, 1u);
-    periodAlignedSize = (ULONGLONG)requestedNotificationCount * m_PeriodBytes;
-    if (periodAlignedSize > MAXULONG) {
+    requestedNotificationCount = NotificationCount != 0 ? NotificationCount : 2u;
+    osUnitBytes = requestedNotificationCount * m_PeriodBytes;
+    if (osUnitBytes == 0) {
         return STATUS_INVALID_BUFFER_SIZE;
     }
-    allocationRequest = (ULONG)periodAlignedSize;
+    minTotalBytes = max(RequestedSize, VIOSND_DEFAULT_BUFFER_BYTES);
+    subPerOsPacket = (minTotalBytes + osUnitBytes - 1u) / osUnitBytes;
+    if (subPerOsPacket == 0) {
+        subPerOsPacket = 1u;
+    }
+    while ((((ULONGLONG)osUnitBytes * subPerOsPacket) % PAGE_SIZE) != 0) {
+        subPerOsPacket++;
+    }
+    totalSize = (ULONGLONG)osUnitBytes * subPerOsPacket;
+    if (totalSize > MAXULONG) {
+        return STATUS_INVALID_BUFFER_SIZE;
+    }
+    allocationRequest = (ULONG)totalSize;
 
     NTSTATUS status = AllocateAudioBuffer(allocationRequest,
                                           AudioBufferMdl,
@@ -2786,13 +2827,14 @@ CViosndMiniportWaveRTStream::AllocateBufferWithNotification(
                                           OffsetFromFirstPage,
                                           CacheType);
     if (NT_SUCCESS(status)) {
-        m_NotificationCount = ViosndNotificationCountFromBufferSize(m_BufferSize, m_PeriodBytes);
-        m_PacketSize = ViosndPacketSizeFromNotificationCount(m_BufferSize,
-                                                             m_NotificationCount,
-                                                             m_PeriodBytes);
+        m_OsNotificationCount = requestedNotificationCount;
+        m_SubPacketsPerOsPacket = max(m_BufferSize / osUnitBytes, 1u);
+        m_NotificationCount = m_OsNotificationCount * m_SubPacketsPerOsPacket;
+        m_PacketSize = m_PeriodBytes;
+        m_OsPacketSize = m_SubPacketsPerOsPacket * m_PeriodBytes;
         VIOSND_LOG(DPFLTR_IHVDRIVER_ID,
                    DPFLTR_ERROR_LEVEL,
-                   "viosnd: stream %u %s AllocateBufferWithNotification requested=%u allocatedRequest=%u actual=%u packet=%u notif=%u requestedNotif=%u fixedPeriod=%u\n",
+                   "viosnd: stream %u %s AllocateBufferWithNotification requested=%u allocatedRequest=%u actual=%u packet=%u notif=%u osNotif=%u sub=%u fixedPeriod=%u\n",
                    m_StreamId,
                    m_Capture ? "capture" : "render",
                    RequestedSize,
@@ -2800,7 +2842,8 @@ CViosndMiniportWaveRTStream::AllocateBufferWithNotification(
                    m_BufferSize,
                    m_PacketSize,
                    m_NotificationCount,
-                   NotificationCount,
+                   m_OsNotificationCount,
+                   m_SubPacketsPerOsPacket,
                    VIOSND_DEFAULT_PERIOD_BYTES);
     }
     return status;
@@ -2877,18 +2920,27 @@ CViosndMiniportWaveRTStream::SetWritePacket(
     _In_ DWORD Flags,
     _In_ ULONG EosPacketLength)
 {
+    ULONG sub = max(m_SubPacketsPerOsPacket, 1u);
+    ULONG firstSub = PacketNumber * sub;
+    ULONG lastSub = firstSub + sub - 1u;
+
     if (m_Capture || m_Buffer == NULL || m_PacketSize == 0) {
         return STATUS_INVALID_DEVICE_REQUEST;
     }
 
-    if (m_LastOsWritePacket == MAXULONG) {
-        m_NextSubmitPacket = PacketNumber;
-    }
-    m_LastOsWritePacket = PacketNumber;
-
     if ((Flags & KSSTREAM_HEADER_OPTIONSF_ENDOFSTREAM) != 0) {
-        m_EosPacketNumber = PacketNumber;
-        m_EosPacketLength = min(EosPacketLength, m_PacketSize);
+        ULONG osPktSize = m_OsPacketSize != 0 ? m_OsPacketSize : m_PacketSize;
+        ULONG eosBytes = min(EosPacketLength, osPktSize);
+        if (eosBytes == 0) {
+            lastSub = firstSub;
+            m_EosPacketNumber = firstSub;
+            m_EosPacketLength = 0;
+        } else {
+            ULONG subCount = (eosBytes + m_PacketSize - 1u) / m_PacketSize;
+            lastSub = firstSub + subCount - 1u;
+            m_EosPacketNumber = lastSub;
+            m_EosPacketLength = eosBytes - (subCount - 1u) * m_PacketSize;
+        }
         VIOSND_LOG(DPFLTR_IHVDRIVER_ID,
                    DPFLTR_ERROR_LEVEL,
                    "viosnd: stream %u render SetWritePacket EOS packet=%u eosLength=%u packetSize=%u outstanding=%u next=%u\n",
@@ -2899,10 +2951,15 @@ CViosndMiniportWaveRTStream::SetWritePacket(
                    m_OutstandingWrites,
                    m_NextSubmitPacket);
     } else if (m_EosPacketNumber != MAXULONG &&
-               ViosndPacketNumberLessOrEqual(m_EosPacketNumber, PacketNumber)) {
+               ViosndPacketNumberLessOrEqual(m_EosPacketNumber, lastSub)) {
         m_EosPacketNumber = MAXULONG;
         m_EosPacketLength = 0;
     }
+
+    if (m_LastOsWritePacket == MAXULONG) {
+        m_NextSubmitPacket = firstSub;
+    }
+    m_LastOsWritePacket = lastSub;
 
     if ((PacketNumber & VIOSND_PERIODIC_LOG_MASK) == 0 || m_OutstandingWrites == 0) {
         VIOSND_LOG(DPFLTR_IHVDRIVER_ID,
