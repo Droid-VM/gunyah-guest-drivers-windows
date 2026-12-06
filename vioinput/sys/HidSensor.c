@@ -16,7 +16,9 @@
 #endif
 
 // USB HID Usage Page: Sensor (HUTRR39b)
+#ifndef HID_USAGE_PAGE_SENSOR
 #define HID_USAGE_PAGE_SENSOR                                       0x20
+#endif
 
 // Sensor Types
 #define HID_USAGE_SENSOR_TYPE_MOTION_ACCELEROMETER_3D               0x73
