@@ -1,0 +1,32 @@
+;
+; droidvm_null.inf - Null driver (NO_DRV) for non-driver platform devices on
+; DroidVM Windows 11 ARM64 guests (VirtIO PVClock & legacy 16550A COM ports).
+;
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = System
+ClassGuid   = {4d36e97d-e325-11ce-bfc1-08002be10318}
+Provider    = %ManufacturerName%
+CatalogFile = droidvm_null.cat
+DriverVer   = 12/05/2026,1.0.0.1
+PnpLockdown = 1
+
+[Manufacturer]
+%ManufacturerName% = DroidVMNull,NTARM64
+
+[DroidVMNull.NTARM64]
+%PvClock.DeviceDesc% = DroidVMNull_Device, PCI\VEN_1AF4&DEV_107C&SUBSYS_107C1AF4&REV_01
+%PvClock.DeviceDesc% = DroidVMNull_Device, PCI\VEN_1AF4&DEV_107C
+%Serial.DeviceDesc%  = DroidVMNull_Device, ACPI\PNP0501
+
+[DroidVMNull_Device.NT]
+; Intentionally no driver files — hardware is unused on Windows ARM64.
+
+[DroidVMNull_Device.NT.Services]
+AddService = , 0x00000002
+
+[Strings]
+ManufacturerName   = "DroidVM"
+PvClock.DeviceDesc = "DroidVM VirtIO Paravirtual Clock"
+Serial.DeviceDesc  = "DroidVM Legacy 16550A Serial Port"
