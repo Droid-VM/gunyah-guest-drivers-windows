@@ -121,7 +121,8 @@ jobs:
             @{ p='viofs/svc/virtiofs.vcxproj';              c='Win11 Release'; plat='ARM64' },
             @{ p='rdmapool/rdmapool.vcxproj';               c='Release';       plat='ARM64' },
             @{ p='pvmpower/pvmpower.vcxproj';               c='Release';       plat='ARM64' },
-            @{ p='pvpanic/pvpanic/pvpanic.vcxproj';         c='Win11 Release'; plat='ARM64' }
+            @{ p='pvpanic/pvpanic/pvpanic.vcxproj';         c='Win11 Release'; plat='ARM64' },
+            @{ p='droidvm-thermal/droidvm_thermal.vcxproj'; c='Release';       plat='ARM64' }
           )
           $failed = @()
           foreach ($j in $jobs) {
@@ -190,7 +191,8 @@ jobs:
             @{ n='rdmapool';  root='rdmapool';  bins=@('rdmapool.sys'); inf='rdmapool.inf' },
             @{ n='pvmpower';  root='pvmpower';  bins=@('pvmpower.sys'); inf='pvmpower.inf' },
             @{ n='pvpanic';   root='pvpanic';   bins=@('pvpanic.sys');  inf='pvpanic.inf' },
-            @{ n='droidvm-null'; root='droidvm-null'; bins=@();         inf='droidvm_null.inf' }
+            @{ n='droidvm-null'; root='droidvm-null'; bins=@();         inf='droidvm_null.inf' },
+            @{ n='droidvm-thermal'; root='droidvm-thermal'; bins=@('droidvm_thermal.sys'); inf='droidvm_thermal.inf' }
           )
           # 在 root 下找最佳檔案：優先路徑含 ARM64、最新修改
           function Pick($root,$file) {
