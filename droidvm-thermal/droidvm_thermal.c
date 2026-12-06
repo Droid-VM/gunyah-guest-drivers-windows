@@ -19,13 +19,13 @@
 #define IOCTL_DROIDVM_GET_THERMAL \
     CTL_CODE(FILE_DEVICE_UNKNOWN, 0x800, METHOD_BUFFERED, FILE_ANY_ACCESS)
 
-// {05901221-D566-11d1-B2F0-00A0C9062910} — standard root\WMI MSAcpi_ThermalZoneTemperature
+// {A1BC18C0-A7C8-11d1-BF3C-00A0C9062910} — standard root\WMI MSAcpi_ThermalZoneTemperature
 DEFINE_GUID(MSAcpi_ThermalZoneTemperature_GUID,
-            0x05901221,
-            0xd566,
+            0xa1bc18c0,
+            0xa7c8,
             0x11d1,
-            0xb2,
-            0xf0,
+            0xbf,
+            0x3c,
             0x00,
             0xa0,
             0xc9,
