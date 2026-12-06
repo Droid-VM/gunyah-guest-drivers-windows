@@ -10,6 +10,9 @@ on:
   workflow_dispatch:
   workflow_call:
   pull_request:
+  push:
+    branches:
+      - 'feat/**'
 
 env:
   CONFIG: "Win11 Release"
