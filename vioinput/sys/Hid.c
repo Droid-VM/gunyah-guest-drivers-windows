@@ -57,6 +57,45 @@ static const HID_DESCRIPTOR G_DefaultHidDescriptor =
 };
 // clang-format on
 
+static const WCHAR G_HidManufacturerString[] = L"DroidVM";
+static const WCHAR G_HidProductString[] = L"DroidVM VirtIO Input";
+static const WCHAR G_HidSerialString[] = L"0001";
+
+static NTSTATUS HandleHidGetString(WDFREQUEST Request)
+{
+    WDF_REQUEST_PARAMETERS params;
+    ULONG uInputValue;
+    ULONG uStringId;
+    const WCHAR *pStr;
+    size_t cbStr;
+
+    WDF_REQUEST_PARAMETERS_INIT(&params);
+    WdfRequestGetParameters(Request, &params);
+
+    uInputValue = PtrToUlong(params.Parameters.DeviceIoControl.Type3InputBuffer);
+    uStringId = uInputValue & 0xFFFF;
+
+    switch (uStringId)
+    {
+        case HID_STRING_ID_IMANUFACTURER:
+            pStr = G_HidManufacturerString;
+            cbStr = sizeof(G_HidManufacturerString);
+            break;
+        case HID_STRING_ID_IPRODUCT:
+            pStr = G_HidProductString;
+            cbStr = sizeof(G_HidProductString);
+            break;
+        case HID_STRING_ID_ISERIALNUMBER:
+            pStr = G_HidSerialString;
+            cbStr = sizeof(G_HidSerialString);
+            break;
+        default:
+            return STATUS_INVALID_PARAMETER;
+    }
+
+    return RequestCopyFromBuffer(Request, (PVOID)pStr, cbStr);
+}
+
 VOID EvtIoDeviceControl(WDFQUEUE Queue,
                         WDFREQUEST Request,
                         size_t OutputBufferLength,
@@ -284,6 +323,11 @@ VOID EvtIoDeviceControl(WDFQUEUE Queue,
                     }
                 }
             }
+            break;
+
+        case IOCTL_HID_GET_STRING:
+            TraceEvents(TRACE_LEVEL_VERBOSE, DBG_IOCTLS, "IOCTL_HID_GET_STRING\n");
+            status = HandleHidGetString(Request);
             break;
 
         default:

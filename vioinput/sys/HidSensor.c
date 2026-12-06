@@ -229,6 +229,9 @@ static LONG ScaleToMilliUnits(LONG lRaw, LONG lRes, LONG lMinClamp, LONG lMaxCla
 
 static VOID AppendSensorCommonFeatureItems(PDYNAMIC_ARRAY pHidDesc)
 {
+    // Reset Unit Exponent to 0 so subsequent collections do not inherit -3
+    HIDAppend2(pHidDesc, HID_TAG_UNIT_EXPONENT, 0);
+
     // Connection Type (1..3)
     HIDAppend2(pHidDesc, HID_TAG_USAGE, HID_USAGE_SENSOR_PROPERTY_SENSOR_CONNECTION_TYPE);
     HIDAppend2(pHidDesc, HID_TAG_LOGICAL_MINIMUM, 1);
