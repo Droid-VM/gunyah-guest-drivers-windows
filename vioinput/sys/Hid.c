@@ -177,11 +177,109 @@ VOID EvtIoDeviceControl(WDFQUEUE Queue,
                     {
                         if (pContext->InputClasses[i]->GetFeatureFunc)
                         {
-                            status = pContext->InputClasses[i]->GetFeatureFunc(pContext->InputClasses[i], pFeaturePkt);
-                            if (!NT_SUCCESS(status))
+                            NTSTATUS clsStatus = pContext->InputClasses[i]->GetFeatureFunc(pContext->InputClasses[i],
+                                                                                           pFeaturePkt);
+                            if (clsStatus == STATUS_NOT_IMPLEMENTED)
                             {
-                                break;
+                                continue;
                             }
+                            status = clsStatus;
+                            if (NT_SUCCESS(status))
+                            {
+                                WdfRequestSetInformation(Request, pFeaturePkt->reportBufferLen);
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+            break;
+
+        case IOCTL_HID_SET_FEATURE:
+            TraceEvents(TRACE_LEVEL_VERBOSE, DBG_IOCTLS, "IOCTL_HID_SET_FEATURE\n");
+
+            WDF_REQUEST_PARAMETERS_INIT(&params);
+            WdfRequestGetParameters(Request, &params);
+
+            if (params.Parameters.DeviceIoControl.InputBufferLength < sizeof(HID_XFER_PACKET))
+            {
+                status = STATUS_BUFFER_TOO_SMALL;
+            }
+            else
+            {
+                PHID_XFER_PACKET pFeaturePkt = (PHID_XFER_PACKET)WdfRequestWdmGetIrp(Request)->UserBuffer;
+
+                if (pFeaturePkt == NULL)
+                {
+                    status = STATUS_INVALID_DEVICE_REQUEST;
+                }
+                else
+                {
+                    ULONG i;
+
+                    status = STATUS_NOT_IMPLEMENTED;
+                    for (i = 0; i < pContext->uNumOfClasses; i++)
+                    {
+                        if (pContext->InputClasses[i]->SetFeatureFunc)
+                        {
+                            NTSTATUS clsStatus = pContext->InputClasses[i]->SetFeatureFunc(pContext->InputClasses[i],
+                                                                                           pFeaturePkt);
+                            if (clsStatus == STATUS_NOT_IMPLEMENTED)
+                            {
+                                continue;
+                            }
+                            status = clsStatus;
+                            if (NT_SUCCESS(status))
+                            {
+                                WdfRequestSetInformation(Request, pFeaturePkt->reportBufferLen);
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+            break;
+
+        case IOCTL_HID_GET_INPUT_REPORT:
+            TraceEvents(TRACE_LEVEL_VERBOSE, DBG_IOCTLS, "IOCTL_HID_GET_INPUT_REPORT\n");
+
+            WDF_REQUEST_PARAMETERS_INIT(&params);
+            WdfRequestGetParameters(Request, &params);
+
+            if (params.Parameters.DeviceIoControl.OutputBufferLength < sizeof(HID_XFER_PACKET))
+            {
+                status = STATUS_BUFFER_TOO_SMALL;
+            }
+            else
+            {
+                PHID_XFER_PACKET pInputPkt = (PHID_XFER_PACKET)WdfRequestWdmGetIrp(Request)->UserBuffer;
+
+                if (pInputPkt == NULL)
+                {
+                    status = STATUS_INVALID_DEVICE_REQUEST;
+                }
+                else
+                {
+                    ULONG i;
+
+                    status = STATUS_NOT_IMPLEMENTED;
+                    for (i = 0; i < pContext->uNumOfClasses; i++)
+                    {
+                        if (pContext->InputClasses[i]->GetInputReportFunc)
+                        {
+                            NTSTATUS clsStatus = pContext->InputClasses[i]->GetInputReportFunc(
+                                pContext->InputClasses[i],
+                                pInputPkt);
+                            if (clsStatus == STATUS_NOT_IMPLEMENTED)
+                            {
+                                continue;
+                            }
+                            status = clsStatus;
+                            if (NT_SUCCESS(status))
+                            {
+                                WdfRequestSetInformation(Request, pInputPkt->reportBufferLen);
+                            }
+                            break;
                         }
                     }
                 }
@@ -433,7 +531,7 @@ VIOInputBuildReportDescriptor(PINPUT_DEVICE pContext)
 {
     DYNAMIC_ARRAY ReportDescriptor = {NULL};
     NTSTATUS status = STATUS_SUCCESS;
-    VIRTIO_INPUT_CFG_DATA KeyData, RelData, AbsData, LedData, MscData;
+    VIRTIO_INPUT_CFG_DATA KeyData, RelData, AbsData, LedData, MscData, PropData;
     SIZE_T cbReportDescriptor;
     UCHAR i, uReportID = 0;
 
@@ -481,6 +579,27 @@ VIOInputBuildReportDescriptor(PINPUT_DEVICE pContext)
                            offsetof(struct virtio_input_config, u.bitmap[i]),
                            &MscData.u.bitmap[i],
                            1);
+    }
+
+    // Device property bits (e.g. INPUT_PROP_ACCELEROMETER)
+    PropData.size = SelectInputConfig(pContext, VIRTIO_INPUT_CFG_PROP_BITS, 0);
+    TraceEvents(TRACE_LEVEL_INFORMATION, DBG_INIT, "Got PROP_BITS size %d\n", PropData.size);
+    for (i = 0; i < PropData.size; i++)
+    {
+        VirtIOWdfDeviceGet(&pContext->VDevice,
+                           offsetof(struct virtio_input_config, u.bitmap[i]),
+                           &PropData.u.bitmap[i],
+                           1);
+    }
+
+    // Motion sensors (3D Accelerometer / 3D Gyrometer) expose INPUT_PROP_ACCELEROMETER
+    if (InputCfgDataHasBit(&PropData, INPUT_PROP_ACCELEROMETER) && !InputCfgDataEmpty(&AbsData))
+    {
+        status = HIDSensorProbe(pContext, &ReportDescriptor, &AbsData);
+        if (!NT_SUCCESS(status))
+        {
+            goto Exit;
+        }
     }
 
     // if we have any relative axes, we'll expose a mouse device

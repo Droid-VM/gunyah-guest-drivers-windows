@@ -84,7 +84,7 @@ jobs:
           # 對未用 Driver.RHEL.props 的專案（如 rdmapool）此 /p: 是未使用屬性，無副作用。
           # versioning epoch = base commit. 開關：設為空字串 '' 或 $null 即關閉自增，
           # 第四段固定落回 58000（相當於 +0）。設為某個 commit 時，其後每個 commit +1。
-          $epoch = ''   # DISABLED：空/None => +0 => 100.6.101.58000
+          $epoch = '9922545'   # bump minor above 100.6.101.58000 so pnputil upgrades in-place
           if ([string]::IsNullOrWhiteSpace($epoch)) {
               $n = '0'
           } else {
@@ -117,7 +117,8 @@ jobs:
             @{ p='viofs/pci/viofs.vcxproj';                 c='Win11 Release'; plat='ARM64' },
             @{ p='viofs/svc/virtiofs.vcxproj';              c='Win11 Release'; plat='ARM64' },
             @{ p='rdmapool/rdmapool.vcxproj';               c='Release';       plat='ARM64' },
-            @{ p='pvmpower/pvmpower.vcxproj';               c='Release';       plat='ARM64' }
+            @{ p='pvmpower/pvmpower.vcxproj';               c='Release';       plat='ARM64' },
+            @{ p='pvpanic/pvpanic/pvpanic.vcxproj';         c='Win11 Release'; plat='ARM64' }
           )
           $failed = @()
           foreach ($j in $jobs) {
@@ -184,7 +185,9 @@ jobs:
             @{ n='viosnd';    root='viosnd';    bins=@('viosnd.sys');   inf='viosnd.inf' },
             @{ n='viofs';     root='viofs';     bins=@('viofs.sys','virtiofs.exe'); inf='viofs.inf' },
             @{ n='rdmapool';  root='rdmapool';  bins=@('rdmapool.sys'); inf='rdmapool.inf' },
-            @{ n='pvmpower';  root='pvmpower';  bins=@('pvmpower.sys'); inf='pvmpower.inf' }
+            @{ n='pvmpower';  root='pvmpower';  bins=@('pvmpower.sys'); inf='pvmpower.inf' },
+            @{ n='pvpanic';   root='pvpanic';   bins=@('pvpanic.sys');  inf='pvpanic.inf' },
+            @{ n='droidvm-null'; root='droidvm-null'; bins=@();         inf='droidvm_null.inf' }
           )
           # 在 root 下找最佳檔案：優先路徑含 ARM64、最新修改
           function Pick($root,$file) {
