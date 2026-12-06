@@ -102,7 +102,7 @@ static BOOLEAN QueryHostThermal(_In_ PDEVICE_CONTEXT DevCtx, _Out_ PDROIDVM_THER
     return (OutData->Magic == DROIDVM_THERMAL_MAGIC);
 }
 
-static NTSTATUS ThermalEvtWmiQueryInstance(_In_ WDFWMIINSTANCE WmiInstance,
+NTSTATUS ThermalEvtWmiQueryInstance(_In_ WDFWMIINSTANCE WmiInstance,
                                            _In_ ULONG OutBufferSize,
                                            _Out_writes_bytes_to_(OutBufferSize, *BufferUsed) PVOID OutBuffer,
                                            _Out_ PULONG BufferUsed)
@@ -154,7 +154,7 @@ static NTSTATUS ThermalEvtWmiQueryInstance(_In_ WDFWMIINSTANCE WmiInstance,
     return STATUS_SUCCESS;
 }
 
-static VOID ThermalEvtIoDeviceControl(_In_ WDFQUEUE Queue,
+VOID ThermalEvtIoDeviceControl(_In_ WDFQUEUE Queue,
                                       _In_ WDFREQUEST Request,
                                       _In_ size_t OutputBufferLength,
                                       _In_ size_t InputBufferLength,
@@ -191,7 +191,7 @@ static VOID ThermalEvtIoDeviceControl(_In_ WDFQUEUE Queue,
     WdfRequestCompleteWithInformation(Request, status, bytes);
 }
 
-static VOID ThermalEvtDeviceCleanup(_In_ WDFOBJECT DeviceObject)
+VOID ThermalEvtDeviceCleanup(_In_ WDFOBJECT DeviceObject)
 {
     PDEVICE_CONTEXT devCtx = GetDeviceContext((WDFDEVICE)DeviceObject);
     if (devCtx->CallbackObject != NULL)
@@ -201,7 +201,7 @@ static VOID ThermalEvtDeviceCleanup(_In_ WDFOBJECT DeviceObject)
     }
 }
 
-static NTSTATUS ThermalEvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT DeviceInit)
+NTSTATUS ThermalEvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT DeviceInit)
 {
     NTSTATUS status;
     WDF_OBJECT_ATTRIBUTES devAttrs;

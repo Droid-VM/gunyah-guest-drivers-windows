@@ -39,9 +39,6 @@
     </DriverSign>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <Inf Include="droidvm_thermal.inf" />
-  </ItemGroup>
-  <ItemGroup>
     <ClCompile Include="droidvm_thermal.c" />
   </ItemGroup>
   <ItemGroup>
