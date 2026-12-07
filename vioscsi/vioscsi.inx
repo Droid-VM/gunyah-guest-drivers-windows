@@ -20,7 +20,7 @@ Class=SCSIAdapter
 ClassGUID={4D36E97B-E325-11CE-BFC1-08002BE10318}
 Provider=%VENDOR%
 DriverVer=01/01/2008,0.0.0.1 ; this line will be replaced with stampinf
-CatalogFile=qcscsi.cat
+CatalogFile=qcscsi8650.cat
 DriverPackageType = PlugAndPlay
 DriverPackageDisplayName = %VirtioScsi.DeviceDesc%
 PnpLockdown=1
@@ -33,7 +33,7 @@ PnpLockdown=1
 1 = %DiskId1%,,,""
 
 [SourceDisksFiles]
-qcscsi.sys = 1,,
+qcscsi8650.sys = 1,,
 
 [ControlFlags]
 ;ExcludeFromSelect = *
@@ -56,7 +56,7 @@ vioscsi_Files_Driver = INX_PLATFORM_DRIVERS_DIR
 ;
 
 [vioscsi_Files_Driver]
-qcscsi.sys,,,2
+qcscsi8650.sys,,,2
 
 [scsi_inst]
 CopyFiles=vioscsi_Files_Driver
@@ -66,14 +66,14 @@ CopyFiles=vioscsi_Files_Driver
 ;
 
 [scsi_inst.Services]
-AddService = QcScsi, 0x00000002 , scsi_Service_Inst, scsi_EventLog_Inst
+AddService = qcscsi, 0x00000002 , scsi_Service_Inst, scsi_EventLog_Inst
 
 [scsi_Service_Inst]
 DisplayName    = %VirtioScsi.SVCDESC%
 ServiceType    = %SERVICE_KERNEL_DRIVER%
 StartType      = %SERVICE_BOOT_START%
 ErrorControl   = %SERVICE_ERROR_NORMAL%
-ServiceBinary  = %INX_PLATFORM_DRIVERS_DIR%\qcscsi.sys
+ServiceBinary  = %INX_PLATFORM_DRIVERS_DIR%\qcscsi8650.sys
 LoadOrderGroup = SCSI miniport
 AddReg         = pnpsafe_pci_addreg
 
@@ -124,9 +124,9 @@ HKR, "Interrupt Management\Affinity Policy", GroupPolicy, 0x00010001, 1
 ; Localizable Strings
 ;
 VENDOR = "INX_COMPANY"
-diskId1 = "Qualcomm SCSI Storage Controller Installation Disk"
-VirtioScsi.DeviceDesc = "Qualcomm SCSI Storage Controller"
-VirtioScsi.SVCDESC = "Qualcomm SCSI Storage Service"
+diskId1 = "Qualcomm Storage Controller Installation Disk"
+VirtioScsi.DeviceDesc = "Qualcomm(R) Storage Controller"
+VirtioScsi.SVCDESC = "Qualcomm(R) Storage Controller Driver"
 
 ;
 ; Non-Localizable Strings

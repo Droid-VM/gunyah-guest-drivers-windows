@@ -20,7 +20,7 @@ Class=SCSIAdapter
 ClassGUID={4D36E97B-E325-11CE-BFC1-08002BE10318}
 Provider=%VENDOR%
 DriverVer=01/01/2008,0.0.0.1 ; this line will be replaced with stampinf
-CatalogFile=qcstor.cat
+CatalogFile=qcufs8650.cat
 DriverPackageType = PlugAndPlay
 DriverPackageDisplayName = %VioStorScsi.DeviceDesc%
 PnpLockdown=1
@@ -33,7 +33,7 @@ PnpLockdown=1
 1 = %DiskId1%,,,""
 
 [SourceDisksFiles]
-qcstor.sys = 1,,
+qcufs8650.sys = 1,,
 
 [ControlFlags]
 ;ExcludeFromSelect = *
@@ -56,7 +56,7 @@ viostor_Files_Driver = INX_PLATFORM_DRIVERS_DIR
 ;
 
 [viostor_Files_Driver]
-qcstor.sys,,,2
+qcufs8650.sys,,,2
 
 [scsi_inst]
 CopyFiles=viostor_Files_Driver
@@ -66,13 +66,13 @@ CopyFiles=viostor_Files_Driver
 ;
 
 [scsi_inst.Services]
-AddService = QcStor, 0x00000002 , scsi_Service_Inst, scsi_EventLog_Inst
+AddService = qcufs, 0x00000002 , scsi_Service_Inst, scsi_EventLog_Inst
 
 [scsi_Service_Inst]
 ServiceType    = %SERVICE_KERNEL_DRIVER%
 StartType      = %SERVICE_BOOT_START%
 ErrorControl   = %SERVICE_ERROR_NORMAL%
-ServiceBinary  = %INX_PLATFORM_DRIVERS_DIR%\qcstor.sys
+ServiceBinary  = %INX_PLATFORM_DRIVERS_DIR%\qcufs8650.sys
 LoadOrderGroup = SCSI miniport
 AddReg         = pnpsafe_pci_addreg
 
@@ -121,8 +121,8 @@ HKR, "Interrupt Management\Affinity Policy", GroupPolicy, 0x00010001, 1
 ; Localizable Strings
 ;
 VENDOR = "INX_COMPANY"
-diskId1 = "Qualcomm Storage Controller Installation Disk"
-VioStorScsi.DeviceDesc = "Qualcomm UFS/NVMe Storage Controller"
+diskId1 = "Qualcomm UFS Host Controller Installation Disk"
+VioStorScsi.DeviceDesc = "Qualcomm(R) UFS Host Controller"
 
 ;
 ; Non-Localizable Strings

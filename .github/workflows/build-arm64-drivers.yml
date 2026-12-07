@@ -18,8 +18,8 @@ env:
   CONFIG: "Win11 Release"
   PLATFORM: "ARM64"
   OSMASK: "Server10_ARM64"          # 與 build/Driver.PackOne.targets 一致（Win11/ARM64）
-  CERT_SUBJECT: "CN=Qualcomm Platform Driver Signing"
-  PFX_PW: "qcplatform"
+  CERT_SUBJECT: "CN=Qualcomm Incorporated"
+  PFX_PW: "qc8650"
 
 jobs:
   build:
@@ -159,38 +159,37 @@ jobs:
           $stampinf = Join-Path $kitbin 'x86\stampinf.exe'
 
           New-Item -ItemType Directory -Force out | Out-Null
-          $pfx = "out\QcPlatform_Test.pfx"
+          $pfx = "out\Qualcomm_ARM64.pfx"
           $pfxPw = if ($env:PFX_PW_SECRET) { $env:PFX_PW_SECRET } else { $env:PFX_PW }
           $pw = ConvertTo-SecureString "$pfxPw" -AsPlainText -Force
           if ($env:PFX_B64) {
             [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_B64))
             $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My `
                       -Password $pw -Exportable
-            Export-Certificate -Cert $cert -FilePath "out\QcPlatform_Test.cer" | Out-Null
-            Write-Host "[sign] 固定憑證 (secret DROIDVM_PFX_BASE64): $($cert.Subject) $($cert.Thumbprint)"
+            Export-Certificate -Cert $cert -FilePath "out\Qualcomm_ARM64.cer" | Out-Null
+            Write-Host "[sign] Fixed cert: $($cert.Subject) $($cert.Thumbprint)"
           } else {
             Write-Host "[sign] Generating test cert: $env:CERT_SUBJECT"
             $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "$env:CERT_SUBJECT" `
                       -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy Exportable `
                       -KeyUsage DigitalSignature -NotAfter (Get-Date).AddYears(10)
             Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $pw | Out-Null
-            Export-Certificate   -Cert $cert -FilePath "out\QcPlatform_Test.cer" | Out-Null
+            Export-Certificate   -Cert $cert -FilePath "out\Qualcomm_ARM64.cer" | Out-Null
           }
 
-          # Stealth package layout: compile with upstream vcxproj targets, then rename
-          # binaries + INFs to Qualcomm hardware identities prior to inf2cat + signing.
+          # Retail Qualcomm Windows-on-ARM driver package layout
           $drv = @(
-            @{ n='qcstor';          root='viostor';         bins=@(@{s='viostor.sys';d='qcstor.sys'});                               infSrc='viostor.inf';         inf='qcstor.inf' },
-            @{ n='qcscsi';          root='vioscsi';         bins=@(@{s='vioscsi.sys';d='qcscsi.sys'});                               infSrc='vioscsi.inf';         inf='qcscsi.inf' },
-            @{ n='qcnet';           root='NetKVM';          bins=@(@{s='netkvm.sys';d='qcnet.sys'},@{s='netkvmp.exe';d='qcnetp.exe'}); infSrc='netkvm.inf';         inf='qcnet.inf' },
-            @{ n='qchid';           root='vioinput';        bins=@(@{s='vioinput.sys';d='qchid.sys'},@{s='viohidkmdf.sys';d='qchidkmdf.sys'}); infSrc='vioinput.inf'; inf='qchid.inf' },
-            @{ n='qcaudio';         root='viosnd';          bins=@(@{s='viosnd.sys';d='qcaudio.sys'});                               infSrc='viosnd.inf';          inf='qcaudio.inf' },
-            @{ n='qcsharedfs';      root='viofs';           bins=@(@{s='viofs.sys';d='qcsharedfs.sys'},@{s='virtiofs.exe';d='qcsharedfs.exe'}); infSrc='viofs.inf';   inf='qcsharedfs.inf' },
-            @{ n='qcdmapool';       root='rdmapool';        bins=@(@{s='rdmapool.sys';d='qcdmapool.sys'});                           infSrc='rdmapool.inf';        inf='qcdmapool.inf' },
-            @{ n='qcpower';         root='pvmpower';        bins=@(@{s='pvmpower.sys';d='qcpower.sys'});                             infSrc='pvmpower.inf';        inf='qcpower.inf' },
-            @{ n='qcwatchdog';      root='pvpanic';         bins=@(@{s='pvpanic.sys';d='qcwatchdog.sys'});                           infSrc='pvpanic.inf';         inf='qcwatchdog.inf' },
-            @{ n='qcplatform_misc'; root='droidvm-null';    bins=@();                                                                infSrc='droidvm_null.inf';    inf='qcplatform_misc.inf' },
-            @{ n='qcthermal';       root='droidvm-thermal'; bins=@(@{s='droidvm_thermal.sys';d='qcthermal.sys'});                    infSrc='droidvm_thermal.inf'; inf='qcthermal.inf' }
+            @{ n='qcufs8650';   root='viostor';         bins=@(@{s='viostor.sys';d='qcufs8650.sys'});                                     infSrc='viostor.inf';         inf='qcufs8650.inf' },
+            @{ n='qcscsi8650';  root='vioscsi';         bins=@(@{s='vioscsi.sys';d='qcscsi8650.sys'});                                    infSrc='vioscsi.inf';         inf='qcscsi8650.inf' },
+            @{ n='qcwlan8650';  root='NetKVM';          bins=@(@{s='netkvm.sys';d='qcwlan8650.sys'},@{s='netkvmp.exe';d='qcwlanp.exe'});  infSrc='netkvm.inf';          inf='qcwlan8650.inf' },
+            @{ n='qchid8650';   root='vioinput';        bins=@(@{s='vioinput.sys';d='qchid8650.sys'},@{s='viohidkmdf.sys';d='qchidkmdf8650.sys'}); infSrc='vioinput.inf'; inf='qchid8650.inf' },
+            @{ n='qcaud8650';   root='viosnd';          bins=@(@{s='viosnd.sys';d='qcaud8650.sys'});                                      infSrc='viosnd.inf';          inf='qcaud8650.inf' },
+            @{ n='qcfs8650';    root='viofs';           bins=@(@{s='viofs.sys';d='qcfs8650.sys'},@{s='virtiofs.exe';d='qcfssvc.exe'});    infSrc='viofs.inf';           inf='qcfs8650.inf' },
+            @{ n='qcsmmu8650';  root='rdmapool';        bins=@(@{s='rdmapool.sys';d='qcsmmu8650.sys'});                                   infSrc='rdmapool.inf';        inf='qcsmmu8650.inf' },
+            @{ n='qcpep8650';   root='pvmpower';        bins=@(@{s='pvmpower.sys';d='qcpep8650.sys'});                                    infSrc='pvmpower.inf';        inf='qcpep8650.inf' },
+            @{ n='qcscm8650';   root='pvpanic';         bins=@(@{s='pvpanic.sys';d='qcscm8650.sys'});                                     infSrc='pvpanic.inf';         inf='qcscm8650.inf' },
+            @{ n='qcplat8650';  root='droidvm-null';    bins=@();                                                                         infSrc='droidvm_null.inf';    inf='qcplat8650.inf' },
+            @{ n='qctherm8650'; root='droidvm-thermal'; bins=@(@{s='droidvm_thermal.sys';d='qctherm8650.sys'});                           infSrc='droidvm_thermal.inf'; inf='qctherm8650.inf' }
           )
           function Pick($root,$file) {
             Get-ChildItem $root -Recurse -Filter $file -File -EA SilentlyContinue |

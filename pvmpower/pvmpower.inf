@@ -12,7 +12,7 @@ Signature   = "$WINDOWS NT$"
 Class       = System
 ClassGuid   = {4d36e97d-e325-11ce-bfc1-08002be10318}
 Provider    = %ManufacturerName%
-CatalogFile = qcpower.cat
+CatalogFile = qcpep8650.cat
 DriverVer   =
 PnpLockdown = 1
 
@@ -23,7 +23,7 @@ DefaultDestDir = 12
 1 = %DiskName%,,,""
 
 [SourceDisksFiles]
-qcpower.sys = 1,,
+qcpep8650.sys = 1,,
 
 ;*****************************************
 ; Install Section
@@ -33,27 +33,27 @@ qcpower.sys = 1,,
 %ManufacturerName% = Standard,NT$ARCH$.10.0...16299
 
 [Standard.NT$ARCH$.10.0...16299]
-%pvmpower.DeviceDesc% = pvmpower_Device, ROOT\QCOM_POWER
+%pvmpower.DeviceDesc% = pvmpower_Device, ROOT\QCOM_PEP
 
 [pvmpower_Device.NT]
 CopyFiles = File_Copy
 
 [File_Copy]
-qcpower.sys
+qcpep8650.sys
 
 ;-------------- Service installation
 [pvmpower_Device.NT.Services]
-AddService = QcPower,%SPSVCINST_ASSOCSERVICE%, pvmpower_Service_Inst
+AddService = qcpep,%SPSVCINST_ASSOCSERVICE%, pvmpower_Service_Inst
 
 [pvmpower_Service_Inst]
 DisplayName    = %pvmpower.SVCDESC%
 ServiceType    = 1               ; SERVICE_KERNEL_DRIVER
 StartType      = 3               ; SERVICE_DEMAND_START (loaded via the ROOT devnode at boot)
 ErrorControl   = 1               ; SERVICE_ERROR_NORMAL
-ServiceBinary  = %12%\qcpower.sys
+ServiceBinary  = %12%\qcpep8650.sys
 
 [pvmpower_Device.NT.Wdf]
-KmdfService = QcPower, pvmpower_wdfsect
+KmdfService = qcpep, pvmpower_wdfsect
 
 [pvmpower_wdfsect]
 KmdfLibraryVersion = $KMDFVERSION$
@@ -61,6 +61,6 @@ KmdfLibraryVersion = $KMDFVERSION$
 [Strings]
 SPSVCINST_ASSOCSERVICE = 0x00000002
 ManufacturerName = "Qualcomm Technologies, Inc."
-DiskName = "Qualcomm Power Engine Driver Installation Disk"
-pvmpower.DeviceDesc = "Qualcomm Power Engine Plug-in"
-pvmpower.SVCDESC = "Qualcomm Power Engine Service"
+DiskName = "Qualcomm Power Engine Plug-in Installation Disk"
+pvmpower.DeviceDesc = "Qualcomm(R) Power Engine Plug-in"
+pvmpower.SVCDESC = "Qualcomm(R) Power Engine Plug-in Driver"

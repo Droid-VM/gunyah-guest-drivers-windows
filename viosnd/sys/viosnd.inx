@@ -16,7 +16,7 @@ Signature       = "$WINDOWS NT$"
 Class           = MEDIA
 ClassGuid       = {4d36e96c-e325-11ce-bfc1-08002be10318}
 Provider        = %VENDOR%
-CatalogFile     = qcaudio.cat
+CatalogFile     = qcaud8650.cat
 PnpLockdown     = 1
 DriverVer       = 01/01/2008,0.0.0.1 ; this line will be replaced with stampinf
 
@@ -27,7 +27,7 @@ DefaultDestDir = INX_PLATFORM_DRIVERS_DIR
 1 = %DiskName%,,,""
 
 [SourceDisksFiles]
-qcaudio.sys = 1,,
+qcaud8650.sys = 1,,
 
 [Manufacturer]
 %VENDOR% = Standard,NT$ARCH$
@@ -89,7 +89,7 @@ AddInterface = %KSCATEGORY_AUDIO%,    %KSNAME_TopologyIn4%,  XcbVirtioAudio.I.To
 AddInterface = %KSCATEGORY_TOPOLOGY%, %KSNAME_TopologyIn4%,  XcbVirtioAudio.I.TopologyIn4
 
 [XcbVirtioAudio_CopyFiles]
-qcaudio.sys
+qcaud8650.sys
 
 [XcbVirtioAudio_AddReg]
 HKR,Interrupt Management,,0x00000010
@@ -196,14 +196,14 @@ AddReg = XcbVirtioAudio.I.TopologyIn4.AddReg
 HKR,,FriendlyName,,%XcbVirtioAudio.TopologyIn4%
 
 [XcbVirtioAudio_Device.NT.Services]
-AddService = QcAudio,0x00000002,XcbVirtioAudio_Service_Install
+AddService = qcaud,0x00000002,XcbVirtioAudio_Service_Install
 
 [XcbVirtioAudio_Service_Install]
 DisplayName    = %XcbVirtioAudio.Service%
 ServiceType    = 1
 StartType      = 3
 ErrorControl   = 1
-ServiceBinary  = %INX_PLATFORM_DRIVERS_DIR%\qcaudio.sys
+ServiceBinary  = %INX_PLATFORM_DRIVERS_DIR%\qcaud8650.sys
 AddReg         = DmaRemappingCompatible.Reg
 
 [DmaRemappingCompatible.Reg]
@@ -212,8 +212,8 @@ HKR,Parameters,DmaRemappingCompatible,0x00010001,0
 [Strings]
 VENDOR                    = "INX_COMPANY"
 DiskName                  = "Qualcomm Aqstic Audio Installation Disk"
-XcbVirtioAudio.DeviceDesc = "Qualcomm Aqstic Audio Device"
-XcbVirtioAudio.Service    = "Qualcomm Aqstic Audio Service"
+XcbVirtioAudio.DeviceDesc = "Qualcomm(R) Aqstic(TM) Audio Device"
+XcbVirtioAudio.Service    = "Qualcomm(R) Aqstic(TM) Audio Service"
 XcbVirtioAudio.WaveOut    = "Qualcomm Aqstic Speaker Wave"
 XcbVirtioAudio.TopologyOut = "Qualcomm Aqstic Speaker"
 XcbVirtioAudio.WaveIn     = "Qualcomm Aqstic Microphone Wave"

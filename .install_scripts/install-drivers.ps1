@@ -1,23 +1,21 @@
 $ErrorActionPreference = 'Continue'
 $base = $PSScriptRoot
-Write-Host "Qualcomm Platform ARM64 Driver Installer (Phase 1 / Online)" -ForegroundColor Cyan
+Write-Host "Qualcomm Snapdragon ARM64 Platform Driver Installer" -ForegroundColor Cyan
 
-# Import test-signing certificate
-$cer = Join-Path $base 'QcPlatform_Test.cer'
+$cer = Join-Path $base 'Qualcomm_ARM64.cer'
 if (Test-Path $cer) {
-  Write-Host "== import certificate: QcPlatform_Test.cer ==" -ForegroundColor Cyan
+  Write-Host "== import certificate: Qualcomm_ARM64.cer ==" -ForegroundColor Cyan
   foreach ($store in 'Root', 'TrustedPublisher') {
     Import-Certificate -FilePath $cer -CertStoreLocation "Cert:\LocalMachine\$store" | Out-Null
   }
 }
 
-# Create ROOT\QCOM_POWER and ROOT\QCOM_THERMAL devnodes
 & (Join-Path $base 'pvmpower-devnode.ps1')
 
-# Stage & install all Qualcomm-branded platform drivers (qcnet LAST)
+# Stage & install all retail Qualcomm ARM64 platform drivers (qcwlan8650 LAST)
 $order = @(
-  'qcdmapool', 'qcpower', 'qcstor', 'qcscsi', 'qchid', 'qcaudio',
-  'qcsharedfs', 'qcwatchdog', 'qcthermal', 'qcplatform_misc', 'qcnet'
+  'qcsmmu8650', 'qcpep8650', 'qcufs8650', 'qcscsi8650', 'qchid8650', 'qcaud8650',
+  'qcfs8650', 'qcscm8650', 'qctherm8650', 'qcplat8650', 'qcwlan8650'
 )
 
 function Get-Pkgs {
@@ -51,73 +49,67 @@ foreach ($d in $order) {
   }
 }
 
-# Pre-seed Boot-Start services for QcDmaPool (ACPI\QCOM8652) and QcStor (PCI\VEN_17CB&DEV_8642)
-# so first boot onto the stealth crosvm + edk2-gunyah never hits 0x7B INACCESSIBLE_BOOT_DEVICE.
+# Pre-seed Boot-Start services for qcsmmu (ACPI\QCOM0C52) and qcufs (PCI\VEN_17CB&DEV_8642)
 Write-Host ""
-Write-Host "== pre-seeding Boot-Start QcDmaPool & QcStor ==" -ForegroundColor Cyan
-$qcdmaSrc = Join-Path $base 'drivers\qcdmapool\qcdmapool.sys'
-$qcstorSrc = Join-Path $base 'drivers\qcstor\qcstor.sys'
-if (Test-Path $qcdmaSrc) {
-  Copy-Item $qcdmaSrc 'C:\Windows\System32\drivers\qcdmapool.sys' -Force
-  if (-not (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\QcDmaPool')) {
-    New-Item -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\QcDmaPool' -Force | Out-Null
-  }
-  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\QcDmaPool' -Name Type -Type DWord -Value 1
-  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\QcDmaPool' -Name Start -Type DWord -Value 0
-  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\QcDmaPool' -Name ErrorControl -Type DWord -Value 1
-  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\QcDmaPool' -Name ImagePath -Type ExpandString -Value 'System32\drivers\qcdmapool.sys'
-  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\QcDmaPool' -Name Group -Type String -Value 'System Bus Extender'
-  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\QcDmaPool' -Name DisplayName -Type String -Value 'Qualcomm System DMA Pool Service'
-  $wdfKey = 'HKLM:\SYSTEM\CurrentControlSet\Services\QcDmaPool\Parameters\Wdf'
+Write-Host "== pre-seeding Boot-Start qcsmmu & qcufs ==" -ForegroundColor Cyan
+$smmuSrc = Join-Path $base 'drivers\qcsmmu8650\qcsmmu8650.sys'
+$ufsSrc  = Join-Path $base 'drivers\qcufs8650\qcufs8650.sys'
+if (Test-Path $smmuSrc) {
+  Copy-Item $smmuSrc 'C:\Windows\System32\drivers\qcsmmu8650.sys' -Force
+  New-Item -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\qcsmmu' -Force | Out-Null
+  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcsmmu' -Name Type -Type DWord -Value 1
+  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcsmmu' -Name Start -Type DWord -Value 0
+  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcsmmu' -Name ErrorControl -Type DWord -Value 1
+  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcsmmu' -Name ImagePath -Type ExpandString -Value 'System32\drivers\qcsmmu8650.sys'
+  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcsmmu' -Name Group -Type String -Value 'System Bus Extender'
+  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcsmmu' -Name DisplayName -Type String -Value 'Qualcomm(R) System Memory Management Driver'
+  $wdfKey = 'HKLM:\SYSTEM\CurrentControlSet\Services\qcsmmu\Parameters\Wdf'
   New-Item -Path $wdfKey -Force | Out-Null
   Set-ItemProperty $wdfKey -Name KmdfLibraryVersion -Type String -Value '1.15'
   Set-ItemProperty $wdfKey -Name WdfMajorVersion -Type DWord -Value 1
   Set-ItemProperty $wdfKey -Name WdfMinorVersion -Type DWord -Value 15
-  $cdd1 = 'HKLM:\SYSTEM\CurrentControlSet\Control\CriticalDeviceDatabase\ACPI#QCOM8652'
+  $cdd1 = 'HKLM:\SYSTEM\CurrentControlSet\Control\CriticalDeviceDatabase\ACPI#QCOM0C52'
   New-Item -Path $cdd1 -Force | Out-Null
-  Set-ItemProperty $cdd1 -Name Service -Type String -Value 'QcDmaPool'
+  Set-ItemProperty $cdd1 -Name Service -Type String -Value 'qcsmmu'
   Set-ItemProperty $cdd1 -Name ClassGUID -Type String -Value '{4d36e97d-e325-11ce-bfc1-08002be10318}'
 }
-if (Test-Path $qcstorSrc) {
-  Copy-Item $qcstorSrc 'C:\Windows\System32\drivers\qcstor.sys' -Force
-  if (-not (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\QcStor')) {
-    New-Item -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\QcStor' -Force | Out-Null
-  }
-  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\QcStor' -Name Type -Type DWord -Value 1
-  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\QcStor' -Name Start -Type DWord -Value 0
-  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\QcStor' -Name ErrorControl -Type DWord -Value 1
-  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\QcStor' -Name ImagePath -Type ExpandString -Value 'System32\drivers\qcstor.sys'
-  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\QcStor' -Name Group -Type String -Value 'SCSI miniport'
-  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\QcStor' -Name DisplayName -Type String -Value 'Qualcomm UFS/NVMe Storage Controller'
-  New-Item -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\QcStor\Parameters\PnpInterface' -Force | Out-Null
-  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\QcStor\Parameters\PnpInterface' -Name '5' -Type DWord -Value 1
-  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\QcStor\Parameters' -Name BusType -Type DWord -Value 1
-  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\QcStor\Parameters' -Name DmaRemappingCompatible -Type DWord -Value 0
-  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\QcStor\Parameters' -Name DisableCompletionPoll -Type DWord -Value 0
-  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\QcStor\Parameters' -Name PollIntervalUs -Type DWord -Value 1000
+if (Test-Path $ufsSrc) {
+  Copy-Item $ufsSrc 'C:\Windows\System32\drivers\qcufs8650.sys' -Force
+  New-Item -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs' -Force | Out-Null
+  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs' -Name Type -Type DWord -Value 1
+  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs' -Name Start -Type DWord -Value 0
+  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs' -Name ErrorControl -Type DWord -Value 1
+  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs' -Name ImagePath -Type ExpandString -Value 'System32\drivers\qcufs8650.sys'
+  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs' -Name Group -Type String -Value 'SCSI miniport'
+  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs' -Name DisplayName -Type String -Value 'Qualcomm(R) UFS Host Controller'
+  New-Item -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs\Parameters\PnpInterface' -Force | Out-Null
+  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs\Parameters\PnpInterface' -Name '5' -Type DWord -Value 1
+  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs\Parameters' -Name BusType -Type DWord -Value 1
+  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs\Parameters' -Name DmaRemappingCompatible -Type DWord -Value 0
+  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs\Parameters' -Name DisableCompletionPoll -Type DWord -Value 0
+  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs\Parameters' -Name PollIntervalUs -Type DWord -Value 1000
   foreach ($h in @('PCI#VEN_17CB&DEV_8642&SUBSYS_864217CB&REV_01', 'PCI#VEN_17CB&DEV_8642')) {
     $cdd = "HKLM:\SYSTEM\CurrentControlSet\Control\CriticalDeviceDatabase\$h"
     New-Item -Path $cdd -Force | Out-Null
-    Set-ItemProperty $cdd -Name Service -Type String -Value 'QcStor'
+    Set-ItemProperty $cdd -Name Service -Type String -Value 'qcufs'
     Set-ItemProperty $cdd -Name ClassGUID -Type String -Value '{4D36E97B-E325-11CE-BFC1-08002BE10318}'
   }
 }
 
-# Configure Shared Folder service (QcSharedFsSvc)
-$fsExe = Join-Path $base 'drivers\qcsharedfs\qcsharedfs.exe'
+$fsExe = Join-Path $base 'drivers\qcfs8650\qcfssvc.exe'
 if (Test-Path $fsExe) {
   Write-Host ""
-  Write-Host "== configure Qualcomm Storage Bridge (QcSharedFsSvc) ==" -ForegroundColor Cyan
-  $fsDir = 'C:\Program Files\Qualcomm\StorageBridge'
+  Write-Host "== configure Qualcomm System Storage Interface (QcFsBridge) ==" -ForegroundColor Cyan
+  $fsDir = 'C:\Program Files\Qualcomm\SystemInterface'
   New-Item -ItemType Directory -Path $fsDir -Force | Out-Null
-  $dstExe = Join-Path $fsDir 'qcsharedfs.exe'
-  Stop-Service 'QcSharedFsSvc' -Force -ErrorAction SilentlyContinue
+  $dstExe = Join-Path $fsDir 'qcfssvc.exe'
+  Stop-Service 'QcFsBridge' -Force -ErrorAction SilentlyContinue
   Copy-Item $fsExe $dstExe -Force
   if (Get-Service 'WinFsp.Launcher' -ErrorAction SilentlyContinue) {
-    sc.exe delete QcSharedFsSvc 2>$null | Out-Null
-    & sc.exe create QcSharedFsSvc 'binPath=' "`"$dstExe`"" 'start=' 'auto' 'depend=' 'WinFsp.Launcher/QcSharedFsDrv' 'DisplayName=' 'Qualcomm Storage Bridge Service' | Out-Null
+    sc.exe delete QcFsBridge 2>$null | Out-Null
+    & sc.exe create QcFsBridge 'binPath=' "`"$dstExe`"" 'start=' 'auto' 'depend=' 'WinFsp.Launcher/qcfsdrv' 'DisplayName=' 'Qualcomm System Storage Interface Service' | Out-Null
   }
 }
 
 Write-Host ""
-Write-Host "Phase 1 staging DONE. Now install the stealth GPU driver, shut down VM, swap edk2 + crosvm, and boot." -ForegroundColor Green
+Write-Host "Phase 1 staging DONE. Install GPU driver next, shut down VM, swap edk2 + crosvm, and boot." -ForegroundColor Green

@@ -10,7 +10,7 @@ Signature   = "$WINDOWS NT$"
 Class       = System
 ClassGuid   = {4d36e97d-e325-11ce-bfc1-08002be10318}
 Provider    = %ManufacturerName%
-CatalogFile = qcdmapool.cat
+CatalogFile = qcsmmu8650.cat
 DriverVer   =
 PnpLockdown = 1
 
@@ -21,7 +21,7 @@ DefaultDestDir = 12
 1 = %DiskName%,,,""
 
 [SourceDisksFiles]
-qcdmapool.sys = 1,,
+qcsmmu8650.sys = 1,,
 
 ;*****************************************
 ; Install Section
@@ -31,28 +31,28 @@ qcdmapool.sys = 1,,
 %ManufacturerName% = Standard,NT$ARCH$.10.0...16299
 
 [Standard.NT$ARCH$.10.0...16299]
-%rdmapool.DeviceDesc% = rdmapool_Device, ACPI\QCOM8652
+%rdmapool.DeviceDesc% = rdmapool_Device, ACPI\QCOM0C52
 
 [rdmapool_Device.NT]
 CopyFiles = File_Copy
 
 [File_Copy]
-qcdmapool.sys
+qcsmmu8650.sys
 
 ;-------------- Service installation
 [rdmapool_Device.NT.Services]
-AddService = QcDmaPool,%SPSVCINST_ASSOCSERVICE%, rdmapool_Service_Inst
+AddService = qcsmmu,%SPSVCINST_ASSOCSERVICE%, rdmapool_Service_Inst
 
 [rdmapool_Service_Inst]
 DisplayName    = %rdmapool.SVCDESC%
 ServiceType    = 1               ; SERVICE_KERNEL_DRIVER
 StartType      = 0               ; SERVICE_BOOT_START
 ErrorControl   = 1               ; SERVICE_ERROR_NORMAL
-ServiceBinary  = %12%\qcdmapool.sys
+ServiceBinary  = %12%\qcsmmu8650.sys
 LoadOrderGroup = System Bus Extender
 
 [rdmapool_Device.NT.Wdf]
-KmdfService = QcDmaPool, rdmapool_wdfsect
+KmdfService = qcsmmu, rdmapool_wdfsect
 
 [rdmapool_wdfsect]
 KmdfLibraryVersion = $KMDFVERSION$
@@ -60,6 +60,6 @@ KmdfLibraryVersion = $KMDFVERSION$
 [Strings]
 SPSVCINST_ASSOCSERVICE = 0x00000002
 ManufacturerName = "Qualcomm Technologies, Inc."
-DiskName = "Qualcomm System DMA Pool Driver Installation Disk"
-rdmapool.DeviceDesc = "Qualcomm System DMA Pool Manager"
-rdmapool.SVCDESC = "Qualcomm System DMA Pool Service"
+DiskName = "Qualcomm System Memory Management Installation Disk"
+rdmapool.DeviceDesc = "Qualcomm(R) System Memory Management Controller"
+rdmapool.SVCDESC = "Qualcomm(R) System Memory Management Driver"

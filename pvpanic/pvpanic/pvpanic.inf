@@ -20,7 +20,7 @@ Class           = System
 ClassGuid       = {4d36e97d-e325-11ce-bfc1-08002be10318}
 Provider        = %VENDOR%
 DriverVer=01/01/2008,0.0.0.1 ; this line will be replaced with stampinf
-CatalogFile     = qcwatchdog.cat
+CatalogFile     = qcscm8650.cat
 PnpLockdown     = 1
 
 [DestinationDirs]
@@ -30,7 +30,7 @@ DefaultDestDir = INX_PLATFORM_DRIVERS_DIR
 1 = %DiskName%,,,""
 
 [SourceDisksFiles]
-qcwatchdog.sys = 1,,
+qcscm8650.sys = 1,,
 
 ; ---------------
 ; Install Section
@@ -47,31 +47,31 @@ qcwatchdog.sys = 1,,
 CopyFiles = PVPanic_CopyFiles
 
 [PVPanic_CopyFiles]
-qcwatchdog.sys
+qcscm8650.sys
 
 ; --------------------
 ; Service Installation
 ; --------------------
 
 [PVPanic_Device.NT.Services]
-AddService = QcWatchdog,0x00000002,PVPanic_Service_Install
+AddService = qcscm,0x00000002,PVPanic_Service_Install
 
 [PVPanic_Service_Install]
 DisplayName    = %PVPanic.Service%
 ServiceType    = 1               ; SERVICE_KERNEL_DRIVER
 StartType      = 3               ; SERVICE_DEMAND_START
 ErrorControl   = 1               ; SERVICE_ERROR_NORMAL
-ServiceBinary  = %INX_PLATFORM_DRIVERS_DIR%\qcwatchdog.sys
+ServiceBinary  = %INX_PLATFORM_DRIVERS_DIR%\qcscm8650.sys
 LoadOrderGroup = Extended Base
 
 [PVPanic_Device.NT.Wdf]
-KmdfService = QcWatchdog, PVPanic_wdfsect
+KmdfService = qcscm, PVPanic_wdfsect
 
 [PVPanic_wdfsect]
 KmdfLibraryVersion = $KMDFVERSION$
 
 [Strings]
 VENDOR = "INX_COMPANY"
-DiskName            = "Qualcomm Platform Watchdog Installation Disk"
-PVPanic.DeviceDesc  = "Qualcomm Platform Watchdog Controller"
-PVPanic.Service     = "Qualcomm Platform Watchdog Service"
+DiskName            = "Qualcomm Platform Security Installation Disk"
+PVPanic.DeviceDesc  = "Qualcomm(R) Platform Security Controller"
+PVPanic.Service     = "Qualcomm(R) Platform Security Driver"

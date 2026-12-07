@@ -56,7 +56,7 @@ function Ensure-RootDevNode([string]$ShortName, [string]$Hwid, [string]$Desc) {
   }
 }
 
-Ensure-RootDevNode 'QCOM_POWER'   'ROOT\QCOM_POWER'   'Qualcomm Power Engine Plug-in'
-Ensure-RootDevNode 'QCOM_THERMAL' 'ROOT\QCOM_THERMAL' 'Qualcomm Snapdragon Thermal Zone Sensor'
+Ensure-RootDevNode 'QCOM_PEP'   'ROOT\QCOM_PEP'   'Qualcomm(R) Power Engine Plug-in'
+Ensure-RootDevNode 'QCOM_THERM' 'ROOT\QCOM_THERM' 'Qualcomm(R) System Thermal Manager'
 
 pnputil /scan-devices | Out-Null
