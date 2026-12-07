@@ -31,7 +31,7 @@
 
 #pragma once
 
-#define NETKVM_DEVICE_NAME "NETKVMD"
+#define NETKVM_DEVICE_NAME "QCWLAND"
 
 typedef struct _NETKVMD_ADAPTER
 {

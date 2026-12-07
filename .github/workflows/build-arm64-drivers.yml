@@ -246,7 +246,47 @@ jobs:
               $infBroken = $true
               continue
             }
-            # 簽所有 PE
+            # Scrub PE Debug Directory (CodeView RSDS PDB build paths) before signing
+            Get-ChildItem "$dest\*" -Include *.sys,*.dll,*.exe -EA SilentlyContinue | ForEach-Object {
+              $b = [IO.File]::ReadAllBytes($_.FullName)
+              if ($b.Length -gt 0x100 -and $b[0] -eq 0x4D -and $b[1] -eq 0x5A) {
+                $pe = [BitConverter]::ToInt32($b, 0x3C)
+                if ($pe -gt 0 -and ($pe + 0xA8) -lt $b.Length -and $b[$pe] -eq 0x50 -and $b[$pe+1] -eq 0x45) {
+                  $opt = $pe + 24
+                  $magic = [BitConverter]::ToUInt16($b, $opt)
+                  $ddOff = if ($magic -eq 0x20B) { $opt + 112 } else { $opt + 96 }
+                  $dbgEntry = $ddOff + (6 * 8)
+                  $dbgRva = [BitConverter]::ToUInt32($b, $dbgEntry)
+                  $dbgSz  = [BitConverter]::ToUInt32($b, $dbgEntry + 4)
+                  if ($dbgRva -ne 0 -and $dbgSz -ge 28) {
+                    $numSec = [BitConverter]::ToUInt16($b, $pe + 6)
+                    $optSz  = [BitConverter]::ToUInt16($b, $pe + 20)
+                    $secOff = $opt + $optSz
+                    $dbgRaw = 0
+                    for ($i = 0; $i -lt $numSec; $i++) {
+                      $s = $secOff + ($i * 40)
+                      $va = [BitConverter]::ToUInt32($b, $s + 12)
+                      $vs = [BitConverter]::ToUInt32($b, $s + 16)
+                      $rp = [BitConverter]::ToUInt32($b, $s + 20)
+                      if ($dbgRva -ge $va -and $dbgRva -lt ($va + $vs)) { $dbgRaw = $rp + ($dbgRva - $va); break }
+                    }
+                    if ($dbgRaw -gt 0 -and ($dbgRaw + $dbgSz) -le $b.Length) {
+                      for ($e = 0; $e -lt $dbgSz; $e += 28) {
+                        $szData = [BitConverter]::ToUInt32($b, $dbgRaw + $e + 16)
+                        $ptrRaw = [BitConverter]::ToUInt32($b, $dbgRaw + $e + 24)
+                        if ($ptrRaw -gt 0 -and ($ptrRaw + $szData) -le $b.Length) {
+                          [Array]::Clear($b, [int]$ptrRaw, [int]$szData)
+                        }
+                      }
+                      [Array]::Clear($b, [int]$dbgRaw, [int]$dbgSz)
+                    }
+                    [Array]::Clear($b, [int]$dbgEntry, 8)
+                    [IO.File]::WriteAllBytes($_.FullName, $b)
+                  }
+                }
+              }
+            }
+            # Sign all PE binaries
             Get-ChildItem "$dest\*" -Include *.sys,*.dll,*.exe -EA SilentlyContinue |
               ForEach-Object { & $signtool sign /fd SHA256 /f $pfx /p "$pfxPw" $_.FullName }
             # 產 cat + 簽
