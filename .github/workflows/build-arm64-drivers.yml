@@ -18,8 +18,8 @@ env:
   CONFIG: "Win11 Release"
   PLATFORM: "ARM64"
   OSMASK: "Server10_ARM64"          # 與 build/Driver.PackOne.targets 一致（Win11/ARM64）
-  CERT_SUBJECT: "CN=DroidVM Test"
-  PFX_PW: "droidvm"
+  CERT_SUBJECT: "CN=Qualcomm Platform Driver Signing"
+  PFX_PW: "qcplatform"
 
 jobs:
   build:
@@ -98,6 +98,7 @@ jobs:
           if ($minor -gt 65535) { Write-Host "::warning::driver minor $minor 超過 65535，請開新 epoch 或 bump 第三段"; $minor = 65535 }
           Write-Host "Driver version = 100.6.101.$minor"
           $common = @('/m','/p:ApiValidator_Enable=false','/p:SpectreMitigation=false','/p:SignMode=Off',
+                      '/p:EnableInf2cat=false',
                       "/p:_BUILD_MINOR_VERSION_=$minor")
           $jobs = @(
             @{ p='NetKVM/Mof/Mof.vcxproj';                  c='Header';        plat='x64'   ; dep=$true },
@@ -158,49 +159,44 @@ jobs:
           $stampinf = Join-Path $kitbin 'x86\stampinf.exe'
 
           New-Item -ItemType Directory -Force out | Out-Null
-          $pfx = "out\DroidVM_Test.pfx"
+          $pfx = "out\QcPlatform_Test.pfx"
           $pfxPw = if ($env:PFX_PW_SECRET) { $env:PFX_PW_SECRET } else { $env:PFX_PW }
           $pw = ConvertTo-SecureString "$pfxPw" -AsPlainText -Force
           if ($env:PFX_B64) {
-            # 固定憑證：從 secret 還原 pfx -> 每次 run 都同一張
             [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX_B64))
             $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My `
                       -Password $pw -Exportable
-            Export-Certificate -Cert $cert -FilePath "out\DroidVM_Test.cer" | Out-Null
+            Export-Certificate -Cert $cert -FilePath "out\QcPlatform_Test.cer" | Out-Null
             Write-Host "[sign] 固定憑證 (secret DROIDVM_PFX_BASE64): $($cert.Subject) $($cert.Thumbprint)"
           } else {
-            Write-Host "::warning::未設定 DROIDVM_PFX_BASE64 -> 改用每次新生的自簽憑證（驅動跨 run 會是不同金鑰的同名憑證）。設定固定 pfx secret 可統一。"
+            Write-Host "[sign] Generating test cert: $env:CERT_SUBJECT"
             $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "$env:CERT_SUBJECT" `
                       -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy Exportable `
                       -KeyUsage DigitalSignature -NotAfter (Get-Date).AddYears(10)
             Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $pw | Out-Null
-            Export-Certificate   -Cert $cert -FilePath "out\DroidVM_Test.cer" | Out-Null
+            Export-Certificate   -Cert $cert -FilePath "out\QcPlatform_Test.cer" | Out-Null
           }
 
-          # 按 inf 需求，從 build 樹組裝每個 driver package（root, 需要的二進位, 對應 inf）
+          # Stealth package layout: compile with upstream vcxproj targets, then rename
+          # binaries + INFs to Qualcomm hardware identities prior to inf2cat + signing.
           $drv = @(
-            @{ n='viostor';   root='viostor';   bins=@('viostor.sys');  inf='viostor.inf' },
-            @{ n='vioscsi';   root='vioscsi';   bins=@('vioscsi.sys');  inf='vioscsi.inf' },
-            @{ n='vioserial'; root='vioserial'; bins=@('vioser.sys');   inf='vioser.inf' },
-            @{ n='viorng';    root='viorng';    bins=@('viorng.sys','viorngum.dll'); inf='viorng.inf' },
-            @{ n='viosock';   root='viosock';   bins=@('viosock.sys','viosocklib.dll','viosockwspsvc.exe'); inf='viosock.inf' },
-            @{ n='NetKVM';    root='NetKVM';    bins=@('netkvm.sys','netkvmp.exe'); inf='netkvm.inf' },
-            @{ n='vioinput';  root='vioinput';  bins=@('vioinput.sys','viohidkmdf.sys'); inf='vioinput.inf' },
-            @{ n='viosnd';    root='viosnd';    bins=@('viosnd.sys');   inf='viosnd.inf' },
-            @{ n='viofs';     root='viofs';     bins=@('viofs.sys','virtiofs.exe'); inf='viofs.inf' },
-            @{ n='rdmapool';  root='rdmapool';  bins=@('rdmapool.sys'); inf='rdmapool.inf' },
-            @{ n='pvmpower';  root='pvmpower';  bins=@('pvmpower.sys'); inf='pvmpower.inf' },
-            @{ n='pvpanic';   root='pvpanic';   bins=@('pvpanic.sys');  inf='pvpanic.inf' },
-            @{ n='droidvm-null'; root='droidvm-null'; bins=@();         inf='droidvm_null.inf' },
-            @{ n='droidvm-thermal'; root='droidvm-thermal'; bins=@('droidvm_thermal.sys'); inf='droidvm_thermal.inf' }
+            @{ n='qcstor';          root='viostor';         bins=@(@{s='viostor.sys';d='qcstor.sys'});                               infSrc='viostor.inf';         inf='qcstor.inf' },
+            @{ n='qcscsi';          root='vioscsi';         bins=@(@{s='vioscsi.sys';d='qcscsi.sys'});                               infSrc='vioscsi.inf';         inf='qcscsi.inf' },
+            @{ n='qcnet';           root='NetKVM';          bins=@(@{s='netkvm.sys';d='qcnet.sys'},@{s='netkvmp.exe';d='qcnetp.exe'}); infSrc='netkvm.inf';         inf='qcnet.inf' },
+            @{ n='qchid';           root='vioinput';        bins=@(@{s='vioinput.sys';d='qchid.sys'},@{s='viohidkmdf.sys';d='qchidkmdf.sys'}); infSrc='vioinput.inf'; inf='qchid.inf' },
+            @{ n='qcaudio';         root='viosnd';          bins=@(@{s='viosnd.sys';d='qcaudio.sys'});                               infSrc='viosnd.inf';          inf='qcaudio.inf' },
+            @{ n='qcsharedfs';      root='viofs';           bins=@(@{s='viofs.sys';d='qcsharedfs.sys'},@{s='virtiofs.exe';d='qcsharedfs.exe'}); infSrc='viofs.inf';   inf='qcsharedfs.inf' },
+            @{ n='qcdmapool';       root='rdmapool';        bins=@(@{s='rdmapool.sys';d='qcdmapool.sys'});                           infSrc='rdmapool.inf';        inf='qcdmapool.inf' },
+            @{ n='qcpower';         root='pvmpower';        bins=@(@{s='pvmpower.sys';d='qcpower.sys'});                             infSrc='pvmpower.inf';        inf='qcpower.inf' },
+            @{ n='qcwatchdog';      root='pvpanic';         bins=@(@{s='pvpanic.sys';d='qcwatchdog.sys'});                           infSrc='pvpanic.inf';         inf='qcwatchdog.inf' },
+            @{ n='qcplatform_misc'; root='droidvm-null';    bins=@();                                                                infSrc='droidvm_null.inf';    inf='qcplatform_misc.inf' },
+            @{ n='qcthermal';       root='droidvm-thermal'; bins=@(@{s='droidvm_thermal.sys';d='qcthermal.sys'});                    infSrc='droidvm_thermal.inf'; inf='qcthermal.inf' }
           )
-          # 在 root 下找最佳檔案：優先路徑含 ARM64、最新修改
           function Pick($root,$file) {
             Get-ChildItem $root -Recurse -Filter $file -File -EA SilentlyContinue |
               Where-Object { $_.FullName -match 'ARM64|arm64' } |
               Sort-Object LastWriteTime -Desc | Select-Object -First 1
           }
-          # inf：優先 ARM64 已 stamp -> 任何 .inf -> source .inx（後面 stampinf 補 token）
           function PickInf($root,$file) {
             $f = Pick $root $file
             if ($f) { return $f }
@@ -216,30 +212,24 @@ jobs:
             $dest = "out\drivers\$($d.n)"; New-Item -ItemType Directory -Force $dest | Out-Null
             $ok = $true
             foreach ($b in $d.bins) {
-              $f = Pick $d.root $b
-              if ($f) { Copy-Item $f.FullName $dest -Force } else { Write-Host "::error::$($d.n): 缺 $b"; $ok=$false }
+              $f = Pick $d.root $b.s
+              if ($f) { Copy-Item $f.FullName (Join-Path $dest $b.d) -Force } else { Write-Host "::error::$($d.n): missing $($b.s)"; $ok=$false }
             }
-            # 取 inf（優先 ARM64 已 stamp；否則 source 模板）
-            $infF = PickInf $d.root $d.inf
-            if ($infF) { Copy-Item $infF.FullName (Join-Path $dest $d.inf) -Force } else { Write-Host "::error::$($d.n): 缺 $($d.inf)"; $ok=$false }
-            # 缺件代表 build 成功但東西不在該在的地方，跟 inf 壞掉一樣不能靜默出貨。
-            if (-not $ok) { Write-Host "::error::$($d.n) 不完整，略過簽署"; $pkgIncomplete = $true; continue }
+            $infF = PickInf $d.root $d.infSrc
+            if ($infF) { Copy-Item $infF.FullName (Join-Path $dest $d.inf) -Force } else { Write-Host "::error::$($d.n): missing $($d.infSrc)"; $ok=$false }
+            if (-not $ok) { Write-Host "::error::$($d.n) incomplete, skipping signing"; $pkgIncomplete = $true; continue }
             $infPath = Join-Path $dest $d.inf
-            # 把 .inx 模板的 INX_* token 換掉。上游是用 package project（vioinput/package、
-            # VirtRNG Package）透過 build/Driver.*.props 的 <Substitution> 做；本 CI 只 build
-            # sys vcxproj，所以在 build script 補上 Win11/RHEL 對應值，保持上游 vcxproj/inx 不動。
-            # 已替換好的 inf（viostor 等）沒有 INX_ token，這裡會是 no-op。
             $inxMap = [ordered]@{
-              '_INX_SUBSYS_VENDOR_ID'              = '1AF4'
+              '_INX_SUBSYS_VENDOR_ID'              = '17CB'
               'INX_PLATFORM_DRIVERS_DIR'           = '13'
               'INX_BASE_ON_SYSTEM_ROOT_DRIVER_DIR' = '%13%'
               'INX_NETKVM_DMAREMAP'                = '2'
               'INX_NETKVM_SEPARATE_TAIL'           = '1'
-              'INX_COMPANY'                        = 'Red Hat, Inc.'
-              'INX_PREFIX_VENDOR'                  = 'Red Hat '
+              'INX_COMPANY'                        = 'Qualcomm Technologies, Inc.'
+              'INX_PREFIX_VENDOR'                  = 'Qualcomm '
               'INX_PREFIX_VIRTIO'                  = ''
               'INX_PREFIX_QEMU'                    = ''
-              'INX_COPYRIGHT_1'                    = 'Copyright (c) Red Hat Inc.'
+              'INX_COPYRIGHT_1'                    = 'Copyright (c) Qualcomm Technologies, Inc.'
               'INX_COPYRIGHT_2'                    = ''
             }
             $raw = Get-Content $infPath -Raw

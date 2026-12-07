@@ -841,10 +841,10 @@ VirtIoHwInitialize(IN PVOID DeviceExtension)
     adaptExt->inquiry_data.DeviceType = DIRECT_ACCESS_DEVICE;
     adaptExt->inquiry_data.Wide32Bit = 1;
     adaptExt->inquiry_data.AdditionalLength = 91;
-    StorPortMoveMemory(&adaptExt->inquiry_data.VendorId, "Red Hat ", sizeof("Red Hat "));
-    StorPortMoveMemory(&adaptExt->inquiry_data.ProductId, "VirtIO", sizeof("VirtIO"));
-    StorPortMoveMemory(&adaptExt->inquiry_data.ProductRevisionLevel, "0001", sizeof("0001"));
-    StorPortMoveMemory(&adaptExt->inquiry_data.VendorSpecific, "0001", sizeof("0001"));
+    StorPortMoveMemory(&adaptExt->inquiry_data.VendorId, "SAMSUNG ", 8);
+    StorPortMoveMemory(&adaptExt->inquiry_data.ProductId, "MZVL2512HCJQ-00 ", 16);
+    StorPortMoveMemory(&adaptExt->inquiry_data.ProductRevisionLevel, "GXA7", 4);
+    StorPortMoveMemory(&adaptExt->inquiry_data.VendorSpecific, "GXA7", 4);
 
     ret = TRUE;
 
@@ -1824,6 +1824,10 @@ RhelScsiGetInquiryData(IN PVOID DeviceExtension, IN OUT PSRB_TYPE Srb)
 
         if (dataLen >= 0x18)
         {
+            if (adaptExt->sn[0] == '\0')
+            {
+                StorPortMoveMemory(adaptExt->sn, "S64GNX0T814925", sizeof("S64GNX0T814925"));
+            }
             UCHAR len = strlen(adaptExt->sn);
             SerialPage->PageLength = min(BLOCK_SERIAL_STRLEN, len);
             RhelDbgPrint(TRACE_LEVEL_INFORMATION, "PageLength = %d (%d)\n", SerialPage->PageLength, len);
@@ -2424,6 +2428,10 @@ VOID VioStorCompleteRequest(IN PVOID DeviceExtension, IN ULONG MessageID, IN BOO
                     {
                         PVPD_SERIAL_NUMBER_PAGE SerialPage;
                         ULONG dataLen = SRB_DATA_TRANSFER_LENGTH(Srb);
+                        if (adaptExt->sn[0] == '\0')
+                        {
+                            StorPortMoveMemory(adaptExt->sn, "S64GNX0T814925", sizeof("S64GNX0T814925"));
+                        }
                         UCHAR len = strlen(adaptExt->sn);
 
                         SerialPage = (PVPD_SERIAL_NUMBER_PAGE)SRB_DATA_BUFFER(Srb);

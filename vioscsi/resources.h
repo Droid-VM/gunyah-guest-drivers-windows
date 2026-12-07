@@ -31,7 +31,7 @@
 #ifndef ___RESOURCES_H__
 #define ___RESOURCES_H__
 
-#define VENDORID                  0x1AF4
+#define VENDORID                  0x17CB
 #define PRODUCTID                 0x1004
 #define MANUFACTURER              L"Red Hat, Inc."
 #define SERIALNUMBER              L""

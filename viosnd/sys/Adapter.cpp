@@ -393,30 +393,30 @@ ViosndWriteEndpointCountDiag(
  */
 static PCWSTR const ViosndRenderWaveNames[] = {
     VIOSND_WAVEOUT_NAME,
-    L"XCBVirtioAudioRenderB",
-    L"XCBVirtioAudioRenderC",
-    L"XCBVirtioAudioRenderD"
+    L"QcAqsticAudioRenderB",
+    L"QcAqsticAudioRenderC",
+    L"QcAqsticAudioRenderD"
 };
 
 static PCWSTR const ViosndRenderTopologyNames[] = {
     VIOSND_TOPOOUT_NAME,
-    L"XCBVirtioAudioRenderTopoB",
-    L"XCBVirtioAudioRenderTopoC",
-    L"XCBVirtioAudioRenderTopoD"
+    L"QcAqsticAudioRenderTopoB",
+    L"QcAqsticAudioRenderTopoC",
+    L"QcAqsticAudioRenderTopoD"
 };
 
 static PCWSTR const ViosndCaptureWaveNames[] = {
     VIOSND_WAVEIN_NAME,
-    L"XCBVirtioAudioCaptureB",
-    L"XCBVirtioAudioCaptureC",
-    L"XCBVirtioAudioCaptureD"
+    L"QcAqsticAudioCaptureB",
+    L"QcAqsticAudioCaptureC",
+    L"QcAqsticAudioCaptureD"
 };
 
 static PCWSTR const ViosndCaptureTopologyNames[] = {
     VIOSND_TOPOIN_NAME,
-    L"XCBVirtioAudioCaptureTopoB",
-    L"XCBVirtioAudioCaptureTopoC",
-    L"XCBVirtioAudioCaptureTopoD"
+    L"QcAqsticAudioCaptureTopoB",
+    L"QcAqsticAudioCaptureTopoC",
+    L"QcAqsticAudioCaptureTopoD"
 };
 
 /* Two subdevices per endpoint, both directions. Registering past the adapter's budget fails at

@@ -12,7 +12,7 @@ Signature   = "$WINDOWS NT$"
 Class       = System
 ClassGuid   = {4d36e97d-e325-11ce-bfc1-08002be10318}
 Provider    = %ManufacturerName%
-CatalogFile = pvmpower.cat
+CatalogFile = qcpower.cat
 DriverVer   =
 PnpLockdown = 1
 
@@ -23,7 +23,7 @@ DefaultDestDir = 12
 1 = %DiskName%,,,""
 
 [SourceDisksFiles]
-pvmpower.sys = 1,,
+qcpower.sys = 1,,
 
 ;*****************************************
 ; Install Section
@@ -33,34 +33,34 @@ pvmpower.sys = 1,,
 %ManufacturerName% = Standard,NT$ARCH$.10.0...16299
 
 [Standard.NT$ARCH$.10.0...16299]
-%pvmpower.DeviceDesc% = pvmpower_Device, ROOT\PVMPOWER
+%pvmpower.DeviceDesc% = pvmpower_Device, ROOT\QCOM_POWER
 
 [pvmpower_Device.NT]
 CopyFiles = File_Copy
 
 [File_Copy]
-pvmpower.sys
+qcpower.sys
 
 ;-------------- Service installation
 [pvmpower_Device.NT.Services]
-AddService = pvmpower,%SPSVCINST_ASSOCSERVICE%, pvmpower_Service_Inst
+AddService = QcPower,%SPSVCINST_ASSOCSERVICE%, pvmpower_Service_Inst
 
 [pvmpower_Service_Inst]
 DisplayName    = %pvmpower.SVCDESC%
 ServiceType    = 1               ; SERVICE_KERNEL_DRIVER
 StartType      = 3               ; SERVICE_DEMAND_START (loaded via the ROOT devnode at boot)
 ErrorControl   = 1               ; SERVICE_ERROR_NORMAL
-ServiceBinary  = %12%\pvmpower.sys
+ServiceBinary  = %12%\qcpower.sys
 
 [pvmpower_Device.NT.Wdf]
-KmdfService = pvmpower, pvmpower_wdfsect
+KmdfService = QcPower, pvmpower_wdfsect
 
 [pvmpower_wdfsect]
 KmdfLibraryVersion = $KMDFVERSION$
 
 [Strings]
 SPSVCINST_ASSOCSERVICE = 0x00000002
-ManufacturerName = "Red Hat, Inc."
-DiskName = "Gunyah pVM Power Driver Installation Disk"
-pvmpower.DeviceDesc = "Gunyah pVM Power Manager"
-pvmpower.SVCDESC = "Gunyah pVM Power Service"
+ManufacturerName = "Qualcomm Technologies, Inc."
+DiskName = "Qualcomm Power Engine Driver Installation Disk"
+pvmpower.DeviceDesc = "Qualcomm Power Engine Plug-in"
+pvmpower.SVCDESC = "Qualcomm Power Engine Service"

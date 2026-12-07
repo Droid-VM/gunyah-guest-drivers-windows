@@ -738,9 +738,9 @@ static void InitializeMAC(PPARANDIS_ADAPTER pContext, PUCHAR pCurrentMAC)
 
     if (ETH_IS_EMPTY(pContext->PermanentMacAddress))
     {
-        pContext->PermanentMacAddress[0] = 0x02;
-        pContext->PermanentMacAddress[1] = 0x50;
-        pContext->PermanentMacAddress[2] = 0xF2;
+        pContext->PermanentMacAddress[0] = 0x70;
+        pContext->PermanentMacAddress[1] = 0x66;
+        pContext->PermanentMacAddress[2] = 0x55;
         pContext->PermanentMacAddress[3] = 0x00;
         pContext->PermanentMacAddress[4] = 0x01;
         pContext->PermanentMacAddress[5] = 0x80 | (UCHAR)(pContext->ulUniqueID & 0xFF);

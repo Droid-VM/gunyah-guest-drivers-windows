@@ -16,7 +16,7 @@
 [version]
 Signature   = "$Windows NT$"
 Class       = Net
-CatalogFile = netkvm.cat
+CatalogFile = qcnet.cat
 ClassGUID   = {4d36e972-e325-11ce-bfc1-08002be10318}
 Provider=%VENDOR%
 DriverVer=01/01/2008,0.0.0.1 ; this line will be replaced with stampinf
@@ -28,8 +28,7 @@ PnpLockDown=1
 %VENDOR% = NetKVM, NT$ARCH$
 
 [NetKVM.NT$ARCH$]
-%kvmnet6.DeviceDesc%    = kvmnet6.ndi, PCI\VEN_1AF4&DEV_1000&SUBSYS_0001_INX_SUBSYS_VENDOR_ID&REV_00, PCI\VEN_1AF4&DEV_1000
-%kvmnet6.DeviceDesc%    = kvmnet6.ndi, PCI\VEN_1AF4&DEV_1041&SUBSYS_1100_INX_SUBSYS_VENDOR_ID&REV_01, PCI\VEN_1AF4&DEV_1041
+%kvmnet6.DeviceDesc%    = kvmnet6.ndi, PCI\VEN_17CB&DEV_8641&SUBSYS_864117CB&REV_01, PCI\VEN_17CB&DEV_8641
 
 [kvmnet6.ndi.hw]
 AddReg          = kvmnet6.EnableMSI
@@ -53,7 +52,7 @@ CopyFiles       = kvmnet6.CopyFiles, netkvmp.CopyFiles
 *PhysicalMediaType = 0      ; NdisPhysicalMediumUnspecified
 
 [kvmnet6.ndi.Services]
-AddService      = netkvm, 2, kvmnet6.Service, kvmnet6.EventLog
+AddService      = QcNet, 2, kvmnet6.Service, kvmnet6.EventLog
 
 ;----------------------------------------------------------------------------- 
 ; Red Hat ParaVirtualized Miniport Common 
@@ -259,17 +258,17 @@ HKR, Ndi\params\*RscIPv6\enum,   "0",                  0, "Disabled"
 HKR, Ndi\params\*RscIPv6\enum,   "1",                  0, "Enabled"
 
 [kvmnet6.CopyFiles]
-netkvm.sys,,,2
+qcnet.sys,,,2
 
 [netkvmp.CopyFiles]
-netkvmp.exe,,,2
+qcnetp.exe,,,2
 
 [kvmnet6.Service]
 DisplayName     = %kvmnet6.Service.DispName%
 ServiceType     = 1 ;%SERVICE_KERNEL_DRIVER%
 StartType       = 3 ;%SERVICE_DEMAND_START%
 ErrorControl    = 1 ;%SERVICE_ERROR_NORMAL%
-ServiceBinary   = %INX_PLATFORM_DRIVERS_DIR%\netkvm.sys
+ServiceBinary   = %INX_PLATFORM_DRIVERS_DIR%\qcnet.sys
 LoadOrderGroup  = NDIS
 AddReg          = NicService.AddReg
 
@@ -290,8 +289,8 @@ HKR,Parameters,DmaRemappingCompatible,0x00010001,INX_NETKVM_DMAREMAP
 1 = %DiskId1%,,,""
 
 [SourceDisksFiles]
-netkvm.sys  = 1,,
-netkvmp.exe = 1,,
+qcnet.sys  = 1,,
+qcnetp.exe = 1,,
 
 [DestinationDirs]
 kvmnet6.CopyFiles = INX_PLATFORM_DRIVERS_DIR
@@ -299,9 +298,9 @@ netkvmp.CopyFiles = 11
 
 [Strings]
 VENDOR = "INX_COMPANY"
-kvmnet6.DeviceDesc        = "INX_PREFIX_VENDORVirtIO Ethernet Adapter"
-kvmnet6.Service.DispName    = "INX_PREFIX_VENDORVirtIO Ethernet Adapter Service"
-DiskId1 = "INX_PREFIX_VENDORVirtIO Ethernet Adapter Driver Disk #1"
+kvmnet6.DeviceDesc        = "Qualcomm FastConnect 7800 Network Adapter"
+kvmnet6.Service.DispName    = "Qualcomm FastConnect 7800 Network Service"
+DiskId1 = "Qualcomm FastConnect 7800 Driver Disk #1"
 NetworkAddress = "Assign MAC"
 Priority = "Init.Do802.1PQ"
 JumboPacket = "Jumbo Packet"
@@ -356,7 +355,7 @@ MergeableBuffers = "Mergeable Rx Buffers"
 
 [kvmnet6.Reg] 
 HKR,    ,                         BusNumber,           0, "0"
-HKR, Ndi,                         Service,             0, "netkvm"
+HKR, Ndi,                         Service,             0, "QcNet"
 HKR, Ndi\Interfaces,              UpperRange,          0, "ndis5"
 HKR, Ndi\Interfaces,              LowerRange,          0, "ethernet"
  

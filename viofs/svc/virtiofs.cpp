@@ -55,7 +55,7 @@
 #include "fusereq.h"
 #include "utils.h"
 
-#define FS_SERVICE_NAME                TEXT("VirtIO-FS")
+#define FS_SERVICE_NAME                TEXT("QcStorageBridge")
 #define FS_SERVICE_REGKEY              TEXT("Software\\") FS_SERVICE_NAME
 #define ALLOCATION_UNIT                4096
 #define PAGE_SZ_4K                     4096

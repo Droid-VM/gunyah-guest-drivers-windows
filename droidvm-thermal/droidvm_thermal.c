@@ -210,7 +210,7 @@ NTSTATUS ThermalEvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT Devi
     WDF_IO_QUEUE_CONFIG queueConfig;
     WDF_WMI_PROVIDER_CONFIG providerConfig;
     WDFWMIPROVIDER wmiProvider;
-    DECLARE_CONST_UNICODE_STRING(symLink, L"\\DosDevices\\DroidVmThermal");
+    DECLARE_CONST_UNICODE_STRING(symLink, L"\\DosDevices\\QcThermalZone");
     UNICODE_STRING cbName;
     OBJECT_ATTRIBUTES oa;
     ULONG zone;
@@ -229,7 +229,7 @@ NTSTATUS ThermalEvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT Devi
     devCtx = GetDeviceContext(device);
     devCtx->CallbackObject = NULL;
 
-    RtlInitUnicodeString(&cbName, L"\\Callback\\DroidVmThermal");
+    RtlInitUnicodeString(&cbName, L"\\Callback\\QcThermalZone");
     InitializeObjectAttributes(&oa, &cbName, OBJ_CASE_INSENSITIVE | OBJ_PERMANENT, NULL, NULL);
     (VOID)ExCreateCallback(&devCtx->CallbackObject, &oa, TRUE, TRUE);
 
