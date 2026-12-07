@@ -246,7 +246,17 @@ jobs:
               $infBroken = $true
               continue
             }
-            # Scrub PE Debug Directory (CodeView RSDS PDB build paths) before signing
+            # Scrub PE Debug Directory (CodeView RSDS PDB build paths) and recompute PE CheckSum before signing
+            if (-not ('PeCheckSumHelper' -as [type])) {
+              Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class PeCheckSumHelper {
+    [DllImport("imagehlp.dll", CharSet = CharSet.Unicode)]
+    public static extern uint MapFileAndCheckSum(string Filename, out uint HeaderSum, out uint CheckSum);
+}
+"@
+            }
             Get-ChildItem "$dest\*" -Include *.sys,*.dll,*.exe -EA SilentlyContinue | ForEach-Object {
               $b = [IO.File]::ReadAllBytes($_.FullName)
               if ($b.Length -gt 0x100 -and $b[0] -eq 0x4D -and $b[1] -eq 0x5A) {
@@ -283,12 +293,28 @@ jobs:
                     [Array]::Clear($b, [int]$dbgEntry, 8)
                     [IO.File]::WriteAllBytes($_.FullName, $b)
                   }
+                  # Always recompute OptionalHeader.CheckSum (required by winload.efi / MmLoadSystemImage for .sys!)
+                  [uint32]$hdrSum = 0; [uint32]$calcSum = 0
+                  $chkRc = [PeCheckSumHelper]::MapFileAndCheckSum($_.FullName, [ref]$hdrSum, [ref]$calcSum)
+                  if ($chkRc -ne 0) { throw "MapFileAndCheckSum failed ($chkRc) on $($_.FullName)" }
+                  if ($hdrSum -ne $calcSum) {
+                    $csBytes = [BitConverter]::GetBytes([uint32]$calcSum)
+                    [Array]::Copy($csBytes, 0, $b, [int]($opt + 64), 4)
+                    [IO.File]::WriteAllBytes($_.FullName, $b)
+                  }
                 }
               }
             }
-            # Sign all PE binaries
-            Get-ChildItem "$dest\*" -Include *.sys,*.dll,*.exe -EA SilentlyContinue |
-              ForEach-Object { & $signtool sign /fd SHA256 /f $pfx /p "$pfxPw" $_.FullName }
+            # Sign all PE binaries and assert valid PE CheckSum afterwards
+            Get-ChildItem "$dest\*" -Include *.sys,*.dll,*.exe -EA SilentlyContinue | ForEach-Object {
+              & $signtool sign /fd SHA256 /f $pfx /p "$pfxPw" $_.FullName
+              if ($LASTEXITCODE -ne 0) { throw "signtool failed on $($_.FullName)" }
+              [uint32]$hdrSum = 0; [uint32]$calcSum = 0
+              $chkRc = [PeCheckSumHelper]::MapFileAndCheckSum($_.FullName, [ref]$hdrSum, [ref]$calcSum)
+              if ($chkRc -ne 0 -or $hdrSum -ne $calcSum) {
+                throw ("PE CheckSum mismatch after sign on {0}: Header=0x{1:X8} Calc=0x{2:X8} rc={3}" -f $_.Name, $hdrSum, $calcSum, $chkRc)
+              }
+            }
             # 產 cat + 簽
             & $inf2cat /driver:$dest /os:$env:OSMASK
             Get-ChildItem "$dest\*.cat" -EA SilentlyContinue |
