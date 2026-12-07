@@ -248,14 +248,7 @@ jobs:
             }
             # Scrub PE Debug Directory (CodeView RSDS PDB build paths) and recompute PE CheckSum before signing
             if (-not ('PeCheckSumHelper' -as [type])) {
-              Add-Type -TypeDefinition @"
-using System;
-using System.Runtime.InteropServices;
-public static class PeCheckSumHelper {
-    [DllImport("imagehlp.dll", CharSet = CharSet.Unicode)]
-    public static extern uint MapFileAndCheckSum(string Filename, out uint HeaderSum, out uint CheckSum);
-}
-"@
+              Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class PeCheckSumHelper { [DllImport("imagehlp.dll", CharSet = CharSet.Unicode)] public static extern uint MapFileAndCheckSum(string Filename, out uint HeaderSum, out uint CheckSum); }'
             }
             Get-ChildItem "$dest\*" -Include *.sys,*.dll,*.exe -EA SilentlyContinue | ForEach-Object {
               $b = [IO.File]::ReadAllBytes($_.FullName)
