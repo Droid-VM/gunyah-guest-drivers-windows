@@ -81,7 +81,10 @@ if (Test-Path $ufsSrc) {
   Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs' -Name ErrorControl -Type DWord -Value 1
   Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs' -Name ImagePath -Type ExpandString -Value 'System32\drivers\qcufs8650.sys'
   Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs' -Name Group -Type String -Value 'SCSI miniport'
-  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs' -Name DisplayName -Type String -Value 'Qualcomm(R) UFS Host Controller'
+  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs' -Name DisplayName -Type String -Value 'Qualcomm(R) PCIe NVMe Storage Controller'
+  # Keep Windows RTC in UTC so boot-start driver signature NotBefore checks never fail in UTC+N timezones
+  New-Item -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\TimeZoneInformation' -Force | Out-Null
+  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\TimeZoneInformation' -Name RealTimeIsUniversal -Type DWord -Value 1
   New-Item -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs\Parameters\PnpInterface' -Force | Out-Null
   Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs\Parameters\PnpInterface' -Name '5' -Type DWord -Value 1
   Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs\Parameters' -Name BusType -Type DWord -Value 1

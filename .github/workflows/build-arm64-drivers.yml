@@ -172,7 +172,7 @@ jobs:
             Write-Host "[sign] Generating test cert: $env:CERT_SUBJECT"
             $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "$env:CERT_SUBJECT" `
                       -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy Exportable `
-                      -KeyUsage DigitalSignature -NotAfter (Get-Date).AddYears(10)
+                      -KeyUsage DigitalSignature -NotBefore (Get-Date).AddDays(-7) -NotAfter (Get-Date).AddYears(10)
             Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $pw | Out-Null
             Export-Certificate   -Cert $cert -FilePath "out\Qualcomm_ARM64.cer" | Out-Null
           }
