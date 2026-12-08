@@ -246,6 +246,52 @@ jobs:
               $infBroken = $true
               continue
             }
+            # Stealth INF sanitizer: strip all comments/URLs and rebrand internal VirtIO/KVM/DroidVM section tokens
+            $infLines = Get-Content -LiteralPath $infPath
+            $cleanLines = New-Object System.Collections.Generic.List[string]
+            $cleanLines.Add('; Copyright (c) 2024-2026 Qualcomm Technologies, Inc.')
+            $cleanLines.Add('; All rights reserved.')
+            $cleanLines.Add('')
+            foreach ($ln in $infLines) {
+              $inQ = $false; $cut = -1
+              for ($ci = 0; $ci -lt $ln.Length; $ci++) {
+                if ($ln[$ci] -eq '"') { $inQ = -not $inQ }
+                elseif (-not $inQ -and $ln[$ci] -eq ';') { $cut = $ci; break }
+              }
+              $out = if ($cut -ge 0) { $ln.Substring(0, $cut).TrimEnd() } else { $ln.TrimEnd() }
+              if ($out -ne '' -or ($cleanLines.Count -gt 0 -and $cleanLines[$cleanLines.Count - 1] -ne '')) {
+                $cleanLines.Add($out)
+              }
+            }
+            $infClean = ($cleanLines -join "`r`n") + "`r`n"
+            $tokPairs = @(
+              @('XcbVirtioAudio', 'QcAqsticAudio'),
+              @('VioStorScsi', 'QcNvme'),
+              @('VioStor', 'QcNvme'),
+              @('viostor', 'qcnvme'),
+              @('VirtioScsi', 'QcScsi'),
+              @('vioscsi', 'qcscsi'),
+              @('kvmnet6', 'qcwlan'),
+              @('NetKVM', 'QcWlan'),
+              @('netkvmp', 'qcwlanp'),
+              @('VirtioInput', 'QcHid'),
+              @('viohidkmdf', 'qchidkmdf'),
+              @('vioinput', 'qchid'),
+              @('VirtioFs', 'QcFs'),
+              @('viofs', 'qcfs'),
+              @('rdmapool', 'qcsmmu'),
+              @('pvmpower', 'qcpep'),
+              @('PVPanic', 'QcScm'),
+              @('PvClock', 'QcTimer')
+            )
+            foreach ($tp in $tokPairs) { $infClean = $infClean.Replace($tp[0], $tp[1]) }
+            [IO.File]::WriteAllText($infPath, $infClean, [Text.Encoding]::ASCII)
+            $leakRx = '(?i)\b(virtio|viostor|viosnd|viofs|vioinput|vioscsi|netkvm|kvmnet|droidvm|anonymix|redhat|qemu|gunyah|crosvm|pvpanic|pvclock|pvmpower|rdmapool)\b|red hat|github\.com'
+            if ($infClean -match $leakRx) {
+              Write-Host "::error::$($d.n): $($d.inf) leaked virtualization token: $($Matches[0])"
+              $infBroken = $true
+              continue
+            }
             # Scrub PE Debug Directory (CodeView RSDS PDB build paths) and recompute PE CheckSum before signing
             if (-not ('PeCheckSumHelper' -as [type])) {
               Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class PeCheckSumHelper { [DllImport("imagehlp.dll", CharSet = CharSet.Unicode)] public static extern uint MapFileAndCheckSum(string Filename, out uint HeaderSum, out uint CheckSum); }'

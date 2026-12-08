@@ -87,7 +87,7 @@ if (Test-Path $ufsSrc) {
   Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\TimeZoneInformation' -Name RealTimeIsUniversal -Type DWord -Value 1
   New-Item -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs\Parameters\PnpInterface' -Force | Out-Null
   Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs\Parameters\PnpInterface' -Name '5' -Type DWord -Value 1
-  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs\Parameters' -Name BusType -Type DWord -Value 1
+  Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs\Parameters' -Name BusType -Type DWord -Value 17
   Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs\Parameters' -Name DmaRemappingCompatible -Type DWord -Value 0
   Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs\Parameters' -Name DisableCompletionPoll -Type DWord -Value 0
   Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs\Parameters' -Name PollIntervalUs -Type DWord -Value 1000

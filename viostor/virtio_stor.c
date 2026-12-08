@@ -1150,7 +1150,7 @@ VirtIoStartIo(IN PVOID DeviceExtension, IN PSCSI_REQUEST_BLOCK Srb)
                         {
                             PSTOR_DEVICE_CAPABILITIES storCapabilities = (PSTOR_DEVICE_CAPABILITIES)SRB_DATA_BUFFER(Srb);
                             RtlZeroMemory(storCapabilities, sizeof(*storCapabilities));
-                            storCapabilities->Removable = 1;
+                            storCapabilities->Removable = 0;
                         }
                         break;
                     case StorRemoveDevice:
@@ -1802,10 +1802,10 @@ RhelScsiGetInquiryData(IN PVOID DeviceExtension, IN OUT PSRB_TYPE Srb)
         SupportPages->SupportedPageList[2] = VPD_DEVICE_IDENTIFIERS;
         SupportPages->PageLength = 3;
         SupportPages->SupportedPageList[3] = VPD_BLOCK_LIMITS;
-        SupportPages->PageLength = 4;
+        SupportPages->SupportedPageList[4] = VPD_BLOCK_DEVICE_CHARACTERISTICS;
+        SupportPages->PageLength = 5;
         if (CHECKBIT(adaptExt->features, VIRTIO_BLK_F_DISCARD))
         {
-            SupportPages->SupportedPageList[4] = VPD_BLOCK_DEVICE_CHARACTERISTICS;
             SupportPages->SupportedPageList[5] = VPD_LOGICAL_BLOCK_PROVISIONING;
             SupportPages->PageLength = 6;
         }
@@ -1914,15 +1914,18 @@ RhelScsiGetInquiryData(IN PVOID DeviceExtension, IN OUT PSRB_TYPE Srb)
     {
 
         PVPD_BLOCK_DEVICE_CHARACTERISTICS_PAGE CharacteristicsPage;
+        ULONG copyLen = min(dataLen, (ULONG)sizeof(VPD_BLOCK_DEVICE_CHARACTERISTICS_PAGE));
 
         CharacteristicsPage = (PVPD_BLOCK_DEVICE_CHARACTERISTICS_PAGE)SRB_DATA_BUFFER(Srb);
+        memset(CharacteristicsPage, 0, copyLen);
         CharacteristicsPage->DeviceType = DIRECT_ACCESS_DEVICE;
         CharacteristicsPage->DeviceTypeQualifier = DEVICE_CONNECTED;
         CharacteristicsPage->PageCode = VPD_BLOCK_DEVICE_CHARACTERISTICS;
         CharacteristicsPage->PageLength = 0x3C;
         CharacteristicsPage->MediumRotationRateMsb = 0;
-        CharacteristicsPage->MediumRotationRateLsb = 0;
-        CharacteristicsPage->NominalFormFactor = 0;
+        CharacteristicsPage->MediumRotationRateLsb = 1; /* 0x0001 = Non-rotating SSD */
+        CharacteristicsPage->NominalFormFactor = 0x05;  /* M.2 / <1.8" SSD */
+        SRB_SET_DATA_TRANSFER_LENGTH(Srb, copyLen);
     }
     else if ((cdb->CDB6INQUIRY3.PageCode == VPD_LOGICAL_BLOCK_PROVISIONING) &&
              (cdb->CDB6INQUIRY3.EnableVitalProductData == 1) && (dataLen >= 0x08))
