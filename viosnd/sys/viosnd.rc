@@ -6,8 +6,8 @@
 #undef  VER_FILEDESCRIPTION_STR
 #undef  VER_INTERNALNAME_STR
 
-#define VENDOR_VIRTIO_PRODUCT      "XCB Virtio Audio Device"
-#define VER_FILEDESCRIPTION_STR    "XCB Virtio Audio Driver"
-#define VER_INTERNALNAME_STR       "viosnd.sys"
+#define VENDOR_VIRTIO_PRODUCT      "Qualcomm(R) Aqstic(TM) Audio Device"
+#define VER_FILEDESCRIPTION_STR    "Qualcomm(R) Aqstic(TM) Audio Driver"
+#define VER_INTERNALNAME_STR       "qcaud8650.sys"
 
 #include "common.ver"

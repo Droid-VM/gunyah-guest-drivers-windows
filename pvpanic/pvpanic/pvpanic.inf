@@ -20,7 +20,7 @@ Class           = System
 ClassGuid       = {4d36e97d-e325-11ce-bfc1-08002be10318}
 Provider        = %VENDOR%
 DriverVer=01/01/2008,0.0.0.1 ; this line will be replaced with stampinf
-CatalogFile     = pvpanic.cat
+CatalogFile     = qcscm8650.cat
 PnpLockdown     = 1
 
 [DestinationDirs]
@@ -30,7 +30,7 @@ DefaultDestDir = INX_PLATFORM_DRIVERS_DIR
 1 = %DiskName%,,,""
 
 [SourceDisksFiles]
-pvpanic.sys = 1,,
+qcscm8650.sys = 1,,
 
 ; ---------------
 ; Install Section
@@ -40,38 +40,38 @@ pvpanic.sys = 1,,
 %VENDOR% = PVPanic,NT$ARCH$
 
 [PVPanic.NT$ARCH$]
-%PVPanic.DeviceDesc% = PVPanic_Device, ACPI\QEMU0001
-%PVPanic.DeviceDesc% = PVPanic_Device, PCI\VEN_1B36&DEV_0011&SUBSYS_11001AF4&REV_01
+%PVPanic.DeviceDesc% = PVPanic_Device, PCI\VEN_17CB&DEV_051A&SUBSYS_051A17AA&REV_01
+%PVPanic.DeviceDesc% = PVPanic_Device, PCI\VEN_17CB&DEV_051A
 
 [PVPanic_Device.NT]
 CopyFiles = PVPanic_CopyFiles
 
 [PVPanic_CopyFiles]
-pvpanic.sys
+qcscm8650.sys
 
 ; --------------------
 ; Service Installation
 ; --------------------
 
 [PVPanic_Device.NT.Services]
-AddService = PVPanic,0x00000002,PVPanic_Service_Install
+AddService = qcscm,0x00000002,PVPanic_Service_Install
 
 [PVPanic_Service_Install]
 DisplayName    = %PVPanic.Service%
 ServiceType    = 1               ; SERVICE_KERNEL_DRIVER
 StartType      = 3               ; SERVICE_DEMAND_START
 ErrorControl   = 1               ; SERVICE_ERROR_NORMAL
-ServiceBinary  = %INX_PLATFORM_DRIVERS_DIR%\pvpanic.sys
+ServiceBinary  = %INX_PLATFORM_DRIVERS_DIR%\qcscm8650.sys
 LoadOrderGroup = Extended Base
 
 [PVPanic_Device.NT.Wdf]
-KmdfService = PVPanic, PVPanic_wdfsect
+KmdfService = qcscm, PVPanic_wdfsect
 
 [PVPanic_wdfsect]
 KmdfLibraryVersion = $KMDFVERSION$
 
 [Strings]
 VENDOR = "INX_COMPANY"
-DiskName            = "INX_PREFIX_QEMUQEMU PVPanic Installation Disk"
-PVPanic.DeviceDesc  = "INX_PREFIX_QEMUQEMU PVPanic Device"
-PVPanic.Service     = "INX_PREFIX_QEMUQEMU PVPanic Service"
+DiskName            = "Qualcomm Platform Security Installation Disk"
+PVPanic.DeviceDesc  = "Qualcomm(R) Platform Security Controller"
+PVPanic.Service     = "Qualcomm(R) Platform Security Driver"

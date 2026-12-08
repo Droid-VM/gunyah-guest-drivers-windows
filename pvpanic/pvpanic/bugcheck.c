@@ -43,7 +43,7 @@ VOID PVPanicOnBugCheck(IN PVOID Buffer, IN ULONG Length)
     {
         if (BusType & PVPANIC_PCI)
         {
-            *(PUCHAR)Buffer = (UCHAR)(PVPANIC_PANICKED);
+            WRITE_REGISTER_UCHAR((PUCHAR)Buffer, (UCHAR)(PVPANIC_PANICKED));
         }
         else
         {
@@ -65,7 +65,7 @@ VOID PVPanicOnDumpBugCheck(KBUGCHECK_CALLBACK_REASON Reason,
     {
         if (BusType & PVPANIC_PCI)
         {
-            *PvPanicPortOrMemAddress = (UCHAR)(PVPANIC_CRASHLOADED);
+            WRITE_REGISTER_UCHAR(PvPanicPortOrMemAddress, (UCHAR)(PVPANIC_CRASHLOADED));
         }
         else
         {

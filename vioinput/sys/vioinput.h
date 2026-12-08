@@ -48,8 +48,8 @@ typedef UCHAR HID_REPORT_DESCRIPTOR, *PHID_REPORT_DESCRIPTOR;
 // These are the device attributes returned by the mini driver in response
 // to IOCTL_HID_GET_DEVICE_ATTRIBUTES.
 //
-#define HIDMINI_PID     0x1052
-#define HIDMINI_VID     0x1AF4
+#define HIDMINI_PID     0x8652
+#define HIDMINI_VID     0x17CB
 #define HIDMINI_VERSION 0x0001
 
 typedef struct _tagDynamicArray
@@ -84,6 +84,8 @@ typedef struct _tagInputClassCommon
     BOOLEAN bDirty;
 
     NTSTATUS (*GetFeatureFunc)(struct _tagInputClassCommon *pClass, PHID_XFER_PACKET pFeaturePkt);
+    NTSTATUS (*SetFeatureFunc)(struct _tagInputClassCommon *pClass, PHID_XFER_PACKET pFeaturePkt);
+    NTSTATUS (*GetInputReportFunc)(struct _tagInputClassCommon *pClass, PHID_XFER_PACKET pInputPkt);
     NTSTATUS (*EventToCollectFunc)(struct _tagInputClassCommon *pClass, PVIRTIO_INPUT_EVENT pEvent);
     NTSTATUS (*EventToReportFunc)(struct _tagInputClassCommon *pClass, PVIRTIO_INPUT_EVENT pEvent);
     NTSTATUS(*ReportToEventFunc)
@@ -194,6 +196,9 @@ typedef struct virtio_input_event_with_request
     VIRTIO_INPUT_EVENT Event;
     WDFREQUEST Request;
 } VIRTIO_INPUT_EVENT_WITH_REQUEST, *PVIRTIO_INPUT_EVENT_WITH_REQUEST;
+
+// Input property bits (include/uapi/linux/input-event-codes.h)
+#define INPUT_PROP_ACCELEROMETER 0x06
 
 // Event types
 #define EV_SYN             0x00
@@ -373,6 +378,9 @@ HIDJoystickProbe(PINPUT_DEVICE pContext,
                  PDYNAMIC_ARRAY pHidDesc,
                  PVIRTIO_INPUT_CFG_DATA pAxes,
                  PVIRTIO_INPUT_CFG_DATA pButtons);
+
+NTSTATUS
+HIDSensorProbe(PINPUT_DEVICE pContext, PDYNAMIC_ARRAY pHidDesc, PVIRTIO_INPUT_CFG_DATA pAxes);
 
 static inline PVOID VIOInputAlloc(SIZE_T cbNumberOfBytes)
 {

@@ -38,8 +38,8 @@
 
 #define VER_LANGNEUTRAL
 
-#define VENDOR_VIRTIO_PRODUCT   VENDOR_PRODUCT_PREFIX "VirtIO Ethernet Adapter"
-#define VER_FILEDESCRIPTION_STR VENDOR_DESC_PREFIX "NDIS Miniport Driver" VENDOR_DESC_POSTFIX
-#define VER_INTERNALNAME_STR    "netkvm.sys"
+#define VENDOR_VIRTIO_PRODUCT   "Qualcomm(R) PCIe Gigabit Ethernet Controller"
+#define VER_FILEDESCRIPTION_STR "Qualcomm(R) PCIe Gigabit Ethernet NDIS Driver"
+#define VER_INTERNALNAME_STR    "qcwlan8650.sys"
 
 #include "common.ver"

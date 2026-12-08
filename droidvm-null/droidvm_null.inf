@@ -1,0 +1,32 @@
+;
+; droidvm_null.inf - Null driver (NO_DRV) for non-driver platform devices on
+; DroidVM Windows 11 ARM64 guests (VirtIO PVClock & legacy 16550A COM ports).
+;
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = System
+ClassGuid   = {4d36e97d-e325-11ce-bfc1-08002be10318}
+Provider    = %ManufacturerName%
+CatalogFile = qcplat8650.cat
+DriverVer   = 12/07/2026,1.0.0.2
+PnpLockdown = 1
+
+[Manufacturer]
+%ManufacturerName% = QcPlatformMisc,NTARM64
+
+[QcPlatformMisc.NTARM64]
+%PvClock.DeviceDesc% = QcPlatformMisc_Device, PCI\VEN_17CB&DEV_0518&SUBSYS_051817AA&REV_01
+%PvClock.DeviceDesc% = QcPlatformMisc_Device, PCI\VEN_17CB&DEV_0518
+%Serial.DeviceDesc%  = QcPlatformMisc_Device, ACPI\PNP0501
+
+[QcPlatformMisc_Device.NT]
+; Intentionally no driver files — hardware is unused on Windows ARM64.
+
+[QcPlatformMisc_Device.NT.Services]
+AddService = , 0x00000002
+
+[Strings]
+ManufacturerName   = "Qualcomm Technologies, Inc."
+PvClock.DeviceDesc = "Qualcomm(R) SoC System Timer"
+Serial.DeviceDesc  = "Qualcomm(R) High-Speed UART Controller"

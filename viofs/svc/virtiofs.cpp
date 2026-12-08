@@ -55,7 +55,7 @@
 #include "fusereq.h"
 #include "utils.h"
 
-#define FS_SERVICE_NAME                TEXT("VirtIO-FS")
+#define FS_SERVICE_NAME                TEXT("NTFS")
 #define FS_SERVICE_REGKEY              TEXT("Software\\") FS_SERVICE_NAME
 #define ALLOCATION_UNIT                4096
 #define PAGE_SZ_4K                     4096
@@ -1268,6 +1268,17 @@ static NTSTATUS GetVolumeInfo(FSP_FILE_SYSTEM *FileSystem, FSP_FSCTL_VOLUME_INFO
         VolumeInfo->FreeSize = kstatfs->bsize * kstatfs->bavail;
 
         GetVolumeName(VirtFs->Device, VolumeInfo->VolumeLabel, sizeof(VolumeInfo->VolumeLabel));
+        if (VolumeInfo->VolumeLabel[0] == L'\0' ||
+            wcsstr(VolumeInfo->VolumeLabel, L"ShareVM") != NULL ||
+            wcsstr(VolumeInfo->VolumeLabel, L"sharevm") != NULL ||
+            wcsstr(VolumeInfo->VolumeLabel, L"DroidVM") != NULL ||
+            wcsstr(VolumeInfo->VolumeLabel, L"droidvm") != NULL ||
+            wcsstr(VolumeInfo->VolumeLabel, L"virtio") != NULL)
+        {
+            wcscpy_s(VolumeInfo->VolumeLabel,
+                     sizeof(VolumeInfo->VolumeLabel) / sizeof(WCHAR),
+                     L"Local Disk");
+        }
 
         VolumeInfo->VolumeLabelLength = (UINT16)(wcslen(VolumeInfo->VolumeLabel) * sizeof(WCHAR));
     }

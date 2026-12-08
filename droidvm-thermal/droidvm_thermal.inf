@@ -1,0 +1,56 @@
+;
+; droidvm_thermal.inf - DroidVM CPU & GPU Thermal Zone WMI/IOCTL Driver (KMDF)
+;
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = System
+ClassGuid   = {4d36e97d-e325-11ce-bfc1-08002be10318}
+Provider    = %ManufacturerName%
+CatalogFile = qctherm8650.cat
+DriverVer   =
+PnpLockdown = 1
+
+[DestinationDirs]
+DefaultDestDir = 13
+
+[SourceDisksNames]
+1 = %DiskName%,,,""
+
+[SourceDisksFiles]
+qctherm8650.sys = 1,,
+
+[Manufacturer]
+%ManufacturerName% = Standard,NT$ARCH$.10.0...16299
+
+[Standard.NT$ARCH$.10.0...16299]
+%Thermal.DeviceDesc% = Thermal_Device, ROOT\QCOM_THERM
+
+[Thermal_Device.NT]
+CopyFiles = File_Copy
+
+[File_Copy]
+qctherm8650.sys
+
+[Thermal_Device.NT.Services]
+AddService = qctherm,%SPSVCINST_ASSOCSERVICE%,Thermal_Service_Inst
+
+[Thermal_Service_Inst]
+DisplayName    = %Thermal.SVCDESC%
+ServiceType    = 1
+StartType      = 3
+ErrorControl   = 1
+ServiceBinary  = %13%\qctherm8650.sys
+
+[Thermal_Device.NT.Wdf]
+KmdfService = qctherm, Thermal_wdfsect
+
+[Thermal_wdfsect]
+KmdfLibraryVersion = $KMDFVERSION$
+
+[Strings]
+SPSVCINST_ASSOCSERVICE = 0x00000002
+ManufacturerName = "Qualcomm Technologies, Inc."
+DiskName = "Qualcomm System Thermal Manager Driver Disk"
+Thermal.DeviceDesc = "Qualcomm(R) System Thermal Manager"
+Thermal.SVCDESC = "Qualcomm(R) System Thermal Manager Driver"
