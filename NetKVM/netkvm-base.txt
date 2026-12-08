@@ -28,7 +28,7 @@ PnpLockDown=1
 %VENDOR% = NetKVM, NT$ARCH$
 
 [NetKVM.NT$ARCH$]
-%kvmnet6.DeviceDesc%    = kvmnet6.ndi, PCI\VEN_17CB&DEV_8641&SUBSYS_864117CB&REV_01, PCI\VEN_17CB&DEV_8641
+%kvmnet6.DeviceDesc%    = kvmnet6.ndi, PCI\VEN_17CB&DEV_1107&SUBSYS_110717AA&REV_01, PCI\VEN_17CB&DEV_1107
 
 [kvmnet6.ndi.hw]
 AddReg          = kvmnet6.EnableMSI

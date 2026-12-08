@@ -94,9 +94,9 @@ jobs:
               $n = (& git rev-list --count "$epoch..HEAD" | Out-String).Trim()
               if (-not ($n -match '^[0-9]+$')) { $n = '0' }
           }
-          $minor = 58000 + [int]$n
+          $minor = 4200 + [int]$n
           if ($minor -gt 65535) { Write-Host "::warning::driver minor $minor 超過 65535，請開新 epoch 或 bump 第三段"; $minor = 65535 }
-          Write-Host "Driver version = 100.6.101.$minor"
+          Write-Host "Driver version = 1.0.3510.$minor"
           $common = @('/m','/p:ApiValidator_Enable=false','/p:SpectreMitigation=false','/p:SignMode=Off',
                       '/p:EnableInf2cat=false','/p:Feature_PackOne=false',
                       "/p:_BUILD_MINOR_VERSION_=$minor")

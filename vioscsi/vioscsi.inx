@@ -49,7 +49,7 @@ vioscsi_Files_Driver = INX_PLATFORM_DRIVERS_DIR
 %VENDOR%   = VirtioScsi,NT$ARCH$
 
 [VirtioScsi.NT$ARCH$]
-%VirtioScsi.DeviceDesc% = scsi_inst, PCI\VEN_17CB&DEV_8648&SUBSYS_864817CB&REV_01, PCI\VEN_17CB&DEV_8648
+%VirtioScsi.DeviceDesc% = scsi_inst, PCI\VEN_17CB&DEV_0308&SUBSYS_030817AA&REV_01, PCI\VEN_17CB&DEV_0308
 
 ;
 ; General installation section

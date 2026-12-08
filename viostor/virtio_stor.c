@@ -842,7 +842,18 @@ VirtIoHwInitialize(IN PVOID DeviceExtension)
     adaptExt->inquiry_data.Wide32Bit = 1;
     adaptExt->inquiry_data.AdditionalLength = 91;
     StorPortMoveMemory(&adaptExt->inquiry_data.VendorId, "SAMSUNG ", 8);
-    StorPortMoveMemory(&adaptExt->inquiry_data.ProductId, "MZVL2512HCJQ-00B", 16);
+    if (adaptExt->info.capacity <= 550000000ULL)
+    {
+        StorPortMoveMemory(&adaptExt->inquiry_data.ProductId, "MZVL2256HCHQ-00B", 16);
+    }
+    else if (adaptExt->info.capacity <= 1100000000ULL)
+    {
+        StorPortMoveMemory(&adaptExt->inquiry_data.ProductId, "MZVL2512HCJQ-00B", 16);
+    }
+    else
+    {
+        StorPortMoveMemory(&adaptExt->inquiry_data.ProductId, "MZVL21T0HCLR-00B", 16);
+    }
     StorPortMoveMemory(&adaptExt->inquiry_data.ProductRevisionLevel, "GXA7", 4);
     StorPortMoveMemory(&adaptExt->inquiry_data.VendorSpecific, "GXA7", 4);
 

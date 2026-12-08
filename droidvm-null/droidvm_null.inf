@@ -16,8 +16,8 @@ PnpLockdown = 1
 %ManufacturerName% = QcPlatformMisc,NTARM64
 
 [QcPlatformMisc.NTARM64]
-%PvClock.DeviceDesc% = QcPlatformMisc_Device, PCI\VEN_17CB&DEV_867C&SUBSYS_867C17CB&REV_01
-%PvClock.DeviceDesc% = QcPlatformMisc_Device, PCI\VEN_17CB&DEV_867C
+%PvClock.DeviceDesc% = QcPlatformMisc_Device, PCI\VEN_17CB&DEV_0518&SUBSYS_051817AA&REV_01
+%PvClock.DeviceDesc% = QcPlatformMisc_Device, PCI\VEN_17CB&DEV_0518
 %Serial.DeviceDesc%  = QcPlatformMisc_Device, ACPI\PNP0501
 
 [QcPlatformMisc_Device.NT]

@@ -49,7 +49,7 @@ foreach ($d in $order) {
   }
 }
 
-# Pre-seed Boot-Start services for qcsmmu (ACPI\QCOM0C52) and qcufs (PCI\VEN_17CB&DEV_8642)
+# Pre-seed Boot-Start services for qcsmmu (ACPI\QCOM0C52) and qcufs (PCI\VEN_17CB&DEV_0306)
 Write-Host ""
 Write-Host "== pre-seeding Boot-Start qcsmmu & qcufs ==" -ForegroundColor Cyan
 $smmuSrc = Join-Path $base 'drivers\qcsmmu8650\qcsmmu8650.sys'
@@ -88,7 +88,7 @@ if (Test-Path $ufsSrc) {
   Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs\Parameters' -Name DmaRemappingCompatible -Type DWord -Value 0
   Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs\Parameters' -Name DisableCompletionPoll -Type DWord -Value 0
   Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\qcufs\Parameters' -Name PollIntervalUs -Type DWord -Value 1000
-  foreach ($h in @('PCI#VEN_17CB&DEV_8642&SUBSYS_864217CB&REV_01', 'PCI#VEN_17CB&DEV_8642')) {
+  foreach ($h in @('PCI#VEN_17CB&DEV_0306&SUBSYS_030617AA&REV_01', 'PCI#VEN_17CB&DEV_0306')) {
     $cdd = "HKLM:\SYSTEM\CurrentControlSet\Control\CriticalDeviceDatabase\$h"
     New-Item -Path $cdd -Force | Out-Null
     Set-ItemProperty $cdd -Name Service -Type String -Value 'qcufs'

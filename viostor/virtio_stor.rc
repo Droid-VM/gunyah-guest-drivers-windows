@@ -34,7 +34,7 @@
 #undef  VER_FILEDESCRIPTION_STR
 #undef  VER_INTERNALNAME_STR
 
-#define VENDOR_VIRTIO_PRODUCT      "Qualcomm(R) UFS Host Controller"
+#define VENDOR_VIRTIO_PRODUCT      "Qualcomm(R) PCIe NVMe Storage Controller"
 #define VER_FILEDESCRIPTION_STR    "Qualcomm(R) UFS Storage Miniport Driver"
 #define VER_INTERNALNAME_STR       "qcufs8650.sys"
 

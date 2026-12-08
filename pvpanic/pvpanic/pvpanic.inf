@@ -40,8 +40,8 @@ qcscm8650.sys = 1,,
 %VENDOR% = PVPanic,NT$ARCH$
 
 [PVPanic.NT$ARCH$]
-%PVPanic.DeviceDesc% = PVPanic_Device, PCI\VEN_17CB&DEV_8611&SUBSYS_861117CB&REV_01
-%PVPanic.DeviceDesc% = PVPanic_Device, PCI\VEN_17CB&DEV_8611
+%PVPanic.DeviceDesc% = PVPanic_Device, PCI\VEN_17CB&DEV_051A&SUBSYS_051A17AA&REV_01
+%PVPanic.DeviceDesc% = PVPanic_Device, PCI\VEN_17CB&DEV_051A
 
 [PVPanic_Device.NT]
 CopyFiles = PVPanic_CopyFiles

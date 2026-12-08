@@ -33,7 +33,7 @@ qcaud8650.sys = 1,,
 %VENDOR% = Standard,NT$ARCH$
 
 [Standard.NT$ARCH$]
-%XcbVirtioAudio.DeviceDesc% = XcbVirtioAudio_Device, PCI\VEN_17CB&DEV_8659&SUBSYS_865917CB&REV_01, PCI\VEN_17CB&DEV_8659
+%XcbVirtioAudio.DeviceDesc% = XcbVirtioAudio_Device, PCI\VEN_17CB&DEV_0701&SUBSYS_070117AA&REV_01, PCI\VEN_17CB&DEV_0701
 
 [XcbVirtioAudio_Device.NT]
 CopyFiles = XcbVirtioAudio_CopyFiles

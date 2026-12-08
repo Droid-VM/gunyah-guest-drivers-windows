@@ -50,8 +50,7 @@ viorngum.dll = 1
 %VENDOR% = Standard,NT$ARCH$
 
 [Standard.NT$ARCH$]
-%VirtRng.DeviceDesc% = VirtRng_Device, PCI\VEN_1AF4&DEV_1005&SUBSYS_0004_INX_SUBSYS_VENDOR_ID&REV_00, PCI\VEN_1AF4&DEV_1005
-%VirtRng.DeviceDesc% = VirtRng_Device, PCI\VEN_1AF4&DEV_1044&SUBSYS_1100_INX_SUBSYS_VENDOR_ID&REV_01, PCI\VEN_1AF4&DEV_1044
+%VirtRng.DeviceDesc% = VirtRng_Device, PCI\VEN_17CB&DEV_050E&SUBSYS_050E17AA&REV_01, PCI\VEN_17CB&DEV_050E
 
 [VirtRng_Device.NT]
 CopyFiles = VirtRng_CopyFiles
