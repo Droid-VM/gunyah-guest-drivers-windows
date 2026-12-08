@@ -298,8 +298,8 @@ netkvmp.CopyFiles = 11
 
 [Strings]
 VENDOR = "INX_COMPANY"
-kvmnet6.DeviceDesc        = "Qualcomm(R) FastConnect(TM) 7800 Network Adapter"
-kvmnet6.Service.DispName    = "Qualcomm(R) FastConnect(TM) 7800 Network Service"
+kvmnet6.DeviceDesc        = "Qualcomm(R) QCA8081 PCIe Gigabit Ethernet Controller"
+kvmnet6.Service.DispName    = "Qualcomm(R) QCA8081 PCIe Gigabit Ethernet Service"
 DiskId1 = "Qualcomm(R) PCIe Gigabit Ethernet Driver Disk #1"
 NetworkAddress = "Assign MAC"
 Priority = "Init.Do802.1PQ"

@@ -172,24 +172,24 @@ jobs:
             Write-Host "[sign] Generating test cert: $env:CERT_SUBJECT"
             $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "$env:CERT_SUBJECT" `
                       -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy Exportable `
-                      -KeyUsage DigitalSignature -NotBefore (Get-Date).AddDays(-7) -NotAfter (Get-Date).AddYears(10)
+                      -KeyUsage DigitalSignature -NotBefore (Get-Date "2024-06-15") -NotAfter (Get-Date "2034-06-15")
             Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $pw | Out-Null
             Export-Certificate   -Cert $cert -FilePath "out\Qualcomm_ARM64.cer" | Out-Null
           }
 
-          # Retail Qualcomm Windows-on-ARM driver package layout
+          # Retail Qualcomm Windows-on-ARM driver package layout (distinct staggered dates & versions)
           $drv = @(
-            @{ n='qcufs8650';   root='viostor';         bins=@(@{s='viostor.sys';d='qcufs8650.sys'});                                     infSrc='viostor.inf';         inf='qcufs8650.inf' },
-            @{ n='qcscsi8650';  root='vioscsi';         bins=@(@{s='vioscsi.sys';d='qcscsi8650.sys'});                                    infSrc='vioscsi.inf';         inf='qcscsi8650.inf' },
-            @{ n='qcwlan8650';  root='NetKVM';          bins=@(@{s='netkvm.sys';d='qcwlan8650.sys'},@{s='netkvmp.exe';d='qcwlanp.exe'});  infSrc='netkvm.inf';          inf='qcwlan8650.inf' },
-            @{ n='qchid8650';   root='vioinput';        bins=@(@{s='vioinput.sys';d='qchid8650.sys'},@{s='viohidkmdf.sys';d='qchidkmdf8650.sys'}); infSrc='vioinput.inf'; inf='qchid8650.inf' },
-            @{ n='qcaud8650';   root='viosnd';          bins=@(@{s='viosnd.sys';d='qcaud8650.sys'});                                      infSrc='viosnd.inf';          inf='qcaud8650.inf' },
-            @{ n='qcfs8650';    root='viofs';           bins=@(@{s='viofs.sys';d='qcfs8650.sys'},@{s='virtiofs.exe';d='qcfssvc.exe'});    infSrc='viofs.inf';           inf='qcfs8650.inf' },
-            @{ n='qcsmmu8650';  root='rdmapool';        bins=@(@{s='rdmapool.sys';d='qcsmmu8650.sys'});                                   infSrc='rdmapool.inf';        inf='qcsmmu8650.inf' },
-            @{ n='qcpep8650';   root='pvmpower';        bins=@(@{s='pvmpower.sys';d='qcpep8650.sys'});                                    infSrc='pvmpower.inf';        inf='qcpep8650.inf' },
-            @{ n='qcscm8650';   root='pvpanic';         bins=@(@{s='pvpanic.sys';d='qcscm8650.sys'});                                     infSrc='pvpanic.inf';         inf='qcscm8650.inf' },
-            @{ n='qcplat8650';  root='droidvm-null';    bins=@();                                                                         infSrc='droidvm_null.inf';    inf='qcplat8650.inf' },
-            @{ n='qctherm8650'; root='droidvm-thermal'; bins=@(@{s='droidvm_thermal.sys';d='qctherm8650.sys'});                           infSrc='droidvm_thermal.inf'; inf='qctherm8650.inf' }
+            @{ n='qcufs8650';   root='viostor';         ver='06/18/2025,3.1.4020.1102'; bins=@(@{s='viostor.sys';d='qcufs8650.sys'});                                     infSrc='viostor.inf';         inf='qcufs8650.inf' },
+            @{ n='qcscsi8650';  root='vioscsi';         ver='07/22/2025,2.8.1410.2204'; bins=@(@{s='vioscsi.sys';d='qcscsi8650.sys'});                                    infSrc='vioscsi.inf';         inf='qcscsi8650.inf' },
+            @{ n='qcwlan8650';  root='NetKVM';          ver='09/14/2025,2.4.1805.3310'; bins=@(@{s='netkvm.sys';d='qcwlan8650.sys'},@{s='netkvmp.exe';d='qcwlanp.exe'});  infSrc='netkvm.inf';          inf='qcwlan8650.inf' },
+            @{ n='qchid8650';   root='vioinput';        ver='05/09/2025,1.6.2108.1901'; bins=@(@{s='vioinput.sys';d='qchid8650.sys'},@{s='viohidkmdf.sys';d='qchidkmdf8650.sys'}); infSrc='vioinput.inf'; inf='qchid8650.inf' },
+            @{ n='qcaud8650';   root='viosnd';          ver='10/28/2025,4.2.1190.4408'; bins=@(@{s='viosnd.sys';d='qcaud8650.sys'});                                      infSrc='viosnd.inf';          inf='qcaud8650.inf' },
+            @{ n='qcfs8650';    root='viofs';           ver='08/11/2025,2.1.3042.1506'; bins=@(@{s='viofs.sys';d='qcfs8650.sys'},@{s='virtiofs.exe';d='qcfssvc.exe'});    infSrc='viofs.inf';           inf='qcfs8650.inf' },
+            @{ n='qcsmmu8650';  root='rdmapool';        ver='04/03/2025,1.4.2215.1004'; bins=@(@{s='rdmapool.sys';d='qcsmmu8650.sys'});                                   infSrc='rdmapool.inf';        inf='qcsmmu8650.inf' },
+            @{ n='qcpep8650';   root='pvmpower';        ver='11/05/2025,1.8.3110.2702'; bins=@(@{s='pvmpower.sys';d='qcpep8650.sys'});                                    infSrc='pvmpower.inf';        inf='qcpep8650.inf' },
+            @{ n='qcscm8650';   root='pvpanic';         ver='03/19/2025,1.5.1904.1208'; bins=@(@{s='pvpanic.sys';d='qcscm8650.sys'});                                     infSrc='pvpanic.inf';         inf='qcscm8650.inf' },
+            @{ n='qcplat8650';  root='droidvm-null';    ver='02/26/2025,1.3.1020.1001'; bins=@();                                                                         infSrc='droidvm_null.inf';    inf='qcplat8650.inf' },
+            @{ n='qctherm8650'; root='droidvm-thermal'; ver='12/02/2025,1.9.2810.3105'; bins=@(@{s='droidvm_thermal.sys';d='qctherm8650.sys'});                           infSrc='droidvm_thermal.inf'; inf='qctherm8650.inf' }
           )
           function Pick($root,$file) {
             Get-ChildItem $root -Recurse -Filter $file -File -EA SilentlyContinue |
@@ -285,6 +285,9 @@ jobs:
               @('PvClock', 'QcTimer')
             )
             foreach ($tp in $tokPairs) { $infClean = $infClean.Replace($tp[0], $tp[1]) }
+            if ($d.ver) {
+              $infClean = [regex]::Replace($infClean, '(?mi)^(\s*DriverVer\s*=\s*)[^\r\n]*', "`${1}$($d.ver)")
+            }
             [IO.File]::WriteAllText($infPath, $infClean, [Text.Encoding]::ASCII)
             $leakRx = '(?i)\b(virtio|viostor|viosnd|viofs|vioinput|vioscsi|netkvm|kvmnet|droidvm|anonymix|redhat|qemu|gunyah|crosvm|pvpanic|pvclock|pvmpower|rdmapool)\b|red hat|github\.com'
             if ($infClean -match $leakRx) {

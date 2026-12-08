@@ -587,7 +587,7 @@ VirtIoFindAdapter(IN PVOID DeviceExtension,
         RhelDbgPrint(TRACE_LEVEL_FATAL, " pmsg_affinity = %p Status = %lu\n", adaptExt->pmsg_affinity, Status);
     }
 
-    adaptExt->fw_ver = '0';
+    StorPortMoveMemory(&adaptExt->fw_ver, "GXA7601Q", sizeof(adaptExt->fw_ver));
     return SP_RETURN_FOUND;
 }
 
