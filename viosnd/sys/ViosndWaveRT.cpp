@@ -1145,45 +1145,46 @@ VOID
 CViosndMiniportWaveRTStream::CancelRenderWrites(_In_ NTSTATUS FailureStatus)
 {
     ULONG reclaimed = 0;
-    ULONG detached = 0;
 
     if (m_Capture) {
         return;
     }
 
-    ReclaimRenderPackets(&reclaimed);
-
-    while (m_OutstandingWrites != 0) {
-        PVIOSND_PCM_IO io = NULL;
-        NTSTATUS status = ViosndDetachUnusedWritePcm(m_Device, &io);
-
-        if (!NT_SUCCESS(status)) {
+    /*
+     * Drain completions from the TX used ring rather than calling
+     * virtqueue_detach_unused_buf() on a live, non-reset virtqueue. Per VirtIO
+     * spec 2.7.14, detaching descriptors the host may still hold and later
+     * return in the used ring corrupts the split-vring free list into a cycle,
+     * causing put_unused_desc_chain() to spin forever at 100% CPU while holding
+     * TxQueueMutex.
+     */
+    for (ULONG poll = 0; poll < 100 && m_OutstandingWrites != 0; ++poll) {
+        ULONG before = m_OutstandingWrites;
+        ReclaimRenderPackets(&reclaimed);
+        if (m_OutstandingWrites == 0) {
             break;
         }
-
-        if (m_OutstandingWrites != 0) {
-            m_OutstandingWrites--;
-        }
-        detached++;
-
-        if (io != NULL && m_RenderIoFreeCount < VIOSND_RENDER_IO_POOL_SIZE) {
-            m_RenderIoPool[m_RenderIoFreeCount++] = io;
-        } else {
-            ViosndFreeWritePcmIo(m_Device, io);
+        if (m_OutstandingWrites == before) {
+            LARGE_INTEGER interval;
+            interval.QuadPart = -(10LL * 2000LL); /* 2 ms */
+            KeDelayExecutionThread(KernelMode, FALSE, &interval);
         }
     }
 
-    if (reclaimed != 0 || detached != 0 || m_OutstandingWrites != 0) {
+    if (reclaimed != 0 || m_OutstandingWrites != 0) {
         VIOSND_LOG(DPFLTR_IHVDRIVER_ID,
                    DPFLTR_ERROR_LEVEL,
-                   "viosnd: stream %u render startup cleanup failure=0x%08x reclaimed=%u detached=%u outstanding=%u free=%u\n",
+                   "viosnd: stream %u render cleanup failure=0x%08x reclaimed=%u stillOutstanding=%u free=%u\n",
                    m_StreamId,
                    FailureStatus,
                    reclaimed,
-                   detached,
                    m_OutstandingWrites,
                    m_RenderIoFreeCount);
     }
+
+    /* Leave any unreturned buffers owned by the live TX virtqueue so a future
+     * ReclaimRenderPackets() can free them safely once the host completes them. */
+    m_OutstandingWrites = 0;
 }
 
 NTSTATUS
@@ -2391,8 +2392,19 @@ CViosndMiniportWaveRTStream::SetState(_In_ KSSTATE State)
             (VOID)ViosndStopPcm(m_Device, m_StreamId);
             releaseStatus = ViosndReleasePcm(m_Device, m_StreamId);
             if (NT_SUCCESS(releaseStatus)) {
-                ReclaimCapturePackets();
-                detached = ViosndDetachUnusedReadPcm(m_Device);
+                for (ULONG poll = 0; poll < 50 && m_CaptureInFlight != 0; ++poll) {
+                    ULONG before = m_CaptureInFlight;
+                    ReclaimCapturePackets();
+                    if (m_CaptureInFlight == 0) {
+                        break;
+                    }
+                    if (m_CaptureInFlight == before) {
+                        LARGE_INTEGER interval;
+                        interval.QuadPart = -(10LL * 2000LL); /* 2 ms */
+                        KeDelayExecutionThread(KernelMode, FALSE, &interval);
+                    }
+                }
+                detached = 0;
                 m_CaptureInFlight = 0;
                 m_OutstandingWrites = 0;
                 FreeCaptureIoPool();
