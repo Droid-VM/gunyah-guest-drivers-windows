@@ -47,30 +47,54 @@ if(Test-Path $viofsExe){
   # Ensure WinFsp is installed (required by virtiofs.exe to expose the shared folder drive letter).
   if(-not (Get-Service -Name 'WinFsp.Launcher' -ErrorAction SilentlyContinue)){
     $localMsi = Get-ChildItem $base -Filter 'winfsp*.msi' -ErrorAction SilentlyContinue | Select-Object -First 1
-    $msiPath = if($localMsi){ $localMsi.FullName } else { Join-Path $env:TEMP 'winfsp.msi' }
+    $downloadedMsi = $false
+    $msiPath = if($localMsi){ $localMsi.FullName } else { Join-Path $env:TEMP 'winfsp-2.2.26323.msi' }
+    $winfspSha256 = '36CE01F9EEDBBE6842B7FB4BEDC79D7D4F71983E8ACEB6877B46A07B331C7E19'
     if(-not $localMsi){
       $winfspUrl = 'https://github.com/winfsp/winfsp/releases/download/v2.2/winfsp-2.2.26323.msi'
       Write-Host "  WinFsp not found; downloading $winfspUrl ..."
       try {
         Invoke-WebRequest -Uri $winfspUrl -OutFile $msiPath -UseBasicParsing -TimeoutSec 30
+        $downloadedMsi = $true
+        $actualHash = (Get-FileHash -Path $msiPath -Algorithm SHA256).Hash
+        if($actualHash -ine $winfspSha256){
+          Write-Host "  ERROR: WinFsp MSI SHA-256 mismatch (expected $winfspSha256, got $actualHash); aborting install." -ForegroundColor Red
+          Remove-Item -Path $msiPath -Force -ErrorAction SilentlyContinue
+          $msiPath = $null
+          $downloadedMsi = $false
+        }
       } catch {
         Write-Host "  WARN: could not download WinFsp (offline?): $($_.Exception.Message)" -ForegroundColor Yellow
         Write-Host "  Install WinFsp manually, then run: Start-Service VirtioFsSvc" -ForegroundColor Yellow
+        if(Test-Path $msiPath){ Remove-Item -Path $msiPath -Force -ErrorAction SilentlyContinue }
         $msiPath = $null
+        $downloadedMsi = $false
       }
     }
     if($msiPath -and (Test-Path $msiPath)){
-      Write-Host "  installing WinFsp ($msiPath)..."
-      $p = Start-Process msiexec.exe -ArgumentList '/i',"`"$msiPath`"",'/qn','/norestart' -Wait -PassThru
-      Write-Host "  msiexec exit: $($p.ExitCode)"
+      try {
+        Write-Host "  installing WinFsp ($msiPath)..."
+        $p = Start-Process msiexec.exe -ArgumentList '/i',"`"$msiPath`"",'/qn','/norestart' -Wait -PassThru
+        if($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010){
+          Write-Host "  WARN: WinFsp msiexec failed with exit code $($p.ExitCode)" -ForegroundColor Yellow
+        } else {
+          Write-Host "  WinFsp installed (msiexec exit: $($p.ExitCode))"
+        }
+      } finally {
+        if($downloadedMsi -and (Test-Path $msiPath)){
+          Remove-Item -Path $msiPath -Force -ErrorAction SilentlyContinue
+        }
+      }
     }
   }
 
   # Register VirtioFsSvc idempotently (depends on WinFsp.Launcher + VirtioFsDrv, starts on boot).
+  # Escape embedded quotes for PowerShell 5.1 -> sc.exe argument passing so SCM keeps the quoted path.
+  $quotedSvcBin = "\`"$svcDst\`""
   if($existingSvc){
-    & sc.exe config VirtioFsSvc 'binPath=' "`"$svcDst`"" 'start=' 'auto' 'depend=' 'WinFsp.Launcher/VirtioFsDrv' 'DisplayName=' 'VirtIO FS Service' | Out-Null
+    & sc.exe config VirtioFsSvc 'binPath=' $quotedSvcBin 'start=' 'auto' 'depend=' 'WinFsp.Launcher/VirtioFsDrv' 'DisplayName=' 'VirtIO FS Service' | Out-Null
   } else {
-    & sc.exe create VirtioFsSvc 'binPath=' "`"$svcDst`"" 'start=' 'auto' 'depend=' 'WinFsp.Launcher/VirtioFsDrv' 'DisplayName=' 'VirtIO FS Service' | Out-Null
+    & sc.exe create VirtioFsSvc 'binPath=' $quotedSvcBin 'start=' 'auto' 'depend=' 'WinFsp.Launcher/VirtioFsDrv' 'DisplayName=' 'VirtIO FS Service' | Out-Null
   }
 
   if(Get-Service -Name 'WinFsp.Launcher' -ErrorAction SilentlyContinue){
