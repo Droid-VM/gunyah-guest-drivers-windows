@@ -167,7 +167,7 @@ jobs:
             Write-Host "::warning::未設定 DROIDVM_PFX_BASE64 -> 改用每次新生的自簽憑證（驅動跨 run 會是不同金鑰的同名憑證）。設定固定 pfx secret 可統一。"
             $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "$env:CERT_SUBJECT" `
                       -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy Exportable `
-                      -KeyUsage DigitalSignature -NotAfter (Get-Date).AddYears(10)
+                      -KeyUsage DigitalSignature -NotBefore (Get-Date).AddDays(-7) -NotAfter (Get-Date).AddYears(10)
             Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $pw | Out-Null
             Export-Certificate   -Cert $cert -FilePath "out\DroidVM_Test.cer" | Out-Null
           }
