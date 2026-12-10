@@ -165,6 +165,7 @@ typedef struct _tagInputClassSensor
 {
     INPUT_CLASS_COMMON Common;
     SENSOR_KIND Kind;
+    KSPIN_LOCK Lock;
     LONG lResX;
     LONG lResY;
     LONG lResZ;
@@ -353,8 +354,14 @@ static NTSTATUS HIDSensorGetFeature(PINPUT_CLASS_COMMON pClass, PHID_XFER_PACKET
 {
     PINPUT_CLASS_SENSOR pSensor = (PINPUT_CLASS_SENSOR)pClass;
     UCHAR uReportID = pFeaturePkt->reportId;
+    KIRQL oldIrql;
 
-    if (uReportID == 0 && pFeaturePkt->reportBuffer && pFeaturePkt->reportBufferLen > 0)
+    if (pFeaturePkt->reportBuffer == NULL)
+    {
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    if (uReportID == 0 && pFeaturePkt->reportBufferLen > 0)
     {
         uReportID = ((PUCHAR)pFeaturePkt->reportBuffer)[0];
     }
@@ -366,21 +373,33 @@ static NTSTATUS HIDSensorGetFeature(PINPUT_CLASS_COMMON pClass, PHID_XFER_PACKET
 
     if (pSensor->Kind == SensorKindAccel)
     {
+        SENSOR_ACCEL_FEATURE_REPORT featureCopy;
+
         if (pFeaturePkt->reportBufferLen < sizeof(SENSOR_ACCEL_FEATURE_REPORT))
         {
             return STATUS_BUFFER_TOO_SMALL;
         }
-        RtlCopyMemory(pFeaturePkt->reportBuffer, &pSensor->Feature.Accel, sizeof(SENSOR_ACCEL_FEATURE_REPORT));
+        KeAcquireSpinLock(&pSensor->Lock, &oldIrql);
+        featureCopy = pSensor->Feature.Accel;
+        KeReleaseSpinLock(&pSensor->Lock, oldIrql);
+
+        RtlCopyMemory(pFeaturePkt->reportBuffer, &featureCopy, sizeof(SENSOR_ACCEL_FEATURE_REPORT));
         pFeaturePkt->reportBufferLen = sizeof(SENSOR_ACCEL_FEATURE_REPORT);
         return STATUS_SUCCESS;
     }
     else
     {
+        SENSOR_GYRO_FEATURE_REPORT featureCopy;
+
         if (pFeaturePkt->reportBufferLen < sizeof(SENSOR_GYRO_FEATURE_REPORT))
         {
             return STATUS_BUFFER_TOO_SMALL;
         }
-        RtlCopyMemory(pFeaturePkt->reportBuffer, &pSensor->Feature.Gyro, sizeof(SENSOR_GYRO_FEATURE_REPORT));
+        KeAcquireSpinLock(&pSensor->Lock, &oldIrql);
+        featureCopy = pSensor->Feature.Gyro;
+        KeReleaseSpinLock(&pSensor->Lock, oldIrql);
+
+        RtlCopyMemory(pFeaturePkt->reportBuffer, &featureCopy, sizeof(SENSOR_GYRO_FEATURE_REPORT));
         pFeaturePkt->reportBufferLen = sizeof(SENSOR_GYRO_FEATURE_REPORT);
         return STATUS_SUCCESS;
     }
@@ -390,8 +409,14 @@ static NTSTATUS HIDSensorSetFeature(PINPUT_CLASS_COMMON pClass, PHID_XFER_PACKET
 {
     PINPUT_CLASS_SENSOR pSensor = (PINPUT_CLASS_SENSOR)pClass;
     UCHAR uReportID = pFeaturePkt->reportId;
+    KIRQL oldIrql;
 
-    if (uReportID == 0 && pFeaturePkt->reportBuffer && pFeaturePkt->reportBufferLen > 0)
+    if (pFeaturePkt->reportBuffer == NULL)
+    {
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    if (uReportID == 0 && pFeaturePkt->reportBufferLen > 0)
     {
         uReportID = ((PUCHAR)pFeaturePkt->reportBuffer)[0];
     }
@@ -403,77 +428,92 @@ static NTSTATUS HIDSensorSetFeature(PINPUT_CLASS_COMMON pClass, PHID_XFER_PACKET
 
     if (pSensor->Kind == SensorKindAccel)
     {
-        PSENSOR_ACCEL_FEATURE_REPORT pIn;
+        SENSOR_ACCEL_FEATURE_REPORT inCopy;
 
         if (pFeaturePkt->reportBufferLen < sizeof(SENSOR_ACCEL_FEATURE_REPORT))
         {
             return STATUS_BUFFER_TOO_SMALL;
         }
-        pIn = (PSENSOR_ACCEL_FEATURE_REPORT)pFeaturePkt->reportBuffer;
-        if (pIn->uReportingState >= 1 && pIn->uReportingState <= 6)
+        RtlCopyMemory(&inCopy, pFeaturePkt->reportBuffer, sizeof(SENSOR_ACCEL_FEATURE_REPORT));
+
+        KeAcquireSpinLock(&pSensor->Lock, &oldIrql);
+        if (inCopy.uReportingState >= 1 && inCopy.uReportingState <= 6)
         {
-            pSensor->Feature.Accel.uReportingState = pIn->uReportingState;
+            pSensor->Feature.Accel.uReportingState = inCopy.uReportingState;
         }
-        if (pIn->uPowerState >= 1 && pIn->uPowerState <= 6)
+        if (inCopy.uPowerState >= 1 && inCopy.uPowerState <= 6)
         {
-            pSensor->Feature.Accel.uPowerState = pIn->uPowerState;
+            pSensor->Feature.Accel.uPowerState = inCopy.uPowerState;
         }
-        if (pIn->uReportInterval == 0)
+        if (inCopy.uReportInterval == 0)
         {
             pSensor->Feature.Accel.uReportInterval = SENSOR_DEFAULT_REPORT_INTERVAL_MS;
         }
-        else if (pIn->uReportInterval < SENSOR_MIN_REPORT_INTERVAL_MS)
+        else if (inCopy.uReportInterval < SENSOR_MIN_REPORT_INTERVAL_MS)
         {
             pSensor->Feature.Accel.uReportInterval = SENSOR_MIN_REPORT_INTERVAL_MS;
         }
         else
         {
-            pSensor->Feature.Accel.uReportInterval = pIn->uReportInterval;
+            pSensor->Feature.Accel.uReportInterval = inCopy.uReportInterval;
         }
-        pSensor->Feature.Accel.uChangeSensitivityAbs = pIn->uChangeSensitivityAbs;
+        pSensor->Feature.Accel.uChangeSensitivityAbs = inCopy.uChangeSensitivityAbs;
         pSensor->bHasReported = FALSE;
+        KeReleaseSpinLock(&pSensor->Lock, oldIrql);
         return STATUS_SUCCESS;
     }
     else
     {
-        PSENSOR_GYRO_FEATURE_REPORT pIn;
+        SENSOR_GYRO_FEATURE_REPORT inCopy;
 
         if (pFeaturePkt->reportBufferLen < sizeof(SENSOR_GYRO_FEATURE_REPORT))
         {
             return STATUS_BUFFER_TOO_SMALL;
         }
-        pIn = (PSENSOR_GYRO_FEATURE_REPORT)pFeaturePkt->reportBuffer;
-        if (pIn->uReportingState >= 1 && pIn->uReportingState <= 6)
+        RtlCopyMemory(&inCopy, pFeaturePkt->reportBuffer, sizeof(SENSOR_GYRO_FEATURE_REPORT));
+
+        KeAcquireSpinLock(&pSensor->Lock, &oldIrql);
+        if (inCopy.uReportingState >= 1 && inCopy.uReportingState <= 6)
         {
-            pSensor->Feature.Gyro.uReportingState = pIn->uReportingState;
+            pSensor->Feature.Gyro.uReportingState = inCopy.uReportingState;
         }
-        if (pIn->uPowerState >= 1 && pIn->uPowerState <= 6)
+        if (inCopy.uPowerState >= 1 && inCopy.uPowerState <= 6)
         {
-            pSensor->Feature.Gyro.uPowerState = pIn->uPowerState;
+            pSensor->Feature.Gyro.uPowerState = inCopy.uPowerState;
         }
-        if (pIn->uReportInterval == 0)
+        if (inCopy.uReportInterval == 0)
         {
             pSensor->Feature.Gyro.uReportInterval = SENSOR_DEFAULT_REPORT_INTERVAL_MS;
         }
-        else if (pIn->uReportInterval < SENSOR_MIN_REPORT_INTERVAL_MS)
+        else if (inCopy.uReportInterval < SENSOR_MIN_REPORT_INTERVAL_MS)
         {
             pSensor->Feature.Gyro.uReportInterval = SENSOR_MIN_REPORT_INTERVAL_MS;
         }
         else
         {
-            pSensor->Feature.Gyro.uReportInterval = pIn->uReportInterval;
+            pSensor->Feature.Gyro.uReportInterval = inCopy.uReportInterval;
         }
-        pSensor->Feature.Gyro.lChangeSensitivityAbs = pIn->lChangeSensitivityAbs;
+        pSensor->Feature.Gyro.lChangeSensitivityAbs = inCopy.lChangeSensitivityAbs;
         pSensor->bHasReported = FALSE;
+        KeReleaseSpinLock(&pSensor->Lock, oldIrql);
         return STATUS_SUCCESS;
     }
 }
 
 static NTSTATUS HIDSensorGetInputReport(PINPUT_CLASS_COMMON pClass, PHID_XFER_PACKET pInputPkt)
 {
+    PINPUT_CLASS_SENSOR pSensor = (PINPUT_CLASS_SENSOR)pClass;
     UCHAR uReportID = pInputPkt->reportId;
+    UCHAR reportCopy[sizeof(SENSOR_GYRO_INPUT_REPORT)];
+    SIZE_T cbSize = pClass->cbHidReportSize;
+    KIRQL oldIrql;
 
-    if (uReportID == 0 && pInputPkt->reportBuffer && pInputPkt->reportBufferLen > 0)
+    if (pInputPkt->reportBuffer == NULL)
+    {
+        return STATUS_INVALID_PARAMETER;
+    }
+
+    if (uReportID == 0 && pInputPkt->reportBufferLen > 0)
     {
         uReportID = ((PUCHAR)pInputPkt->reportBuffer)[0];
     }
@@ -483,16 +523,20 @@ static NTSTATUS HIDSensorGetInputReport(PINPUT_CLASS_COMMON pClass, PHID_XFER_PA
         return STATUS_NOT_IMPLEMENTED;
     }
 
-    if (pInputPkt->reportBufferLen < pClass->cbHidReportSize)
+    if (pInputPkt->reportBufferLen < cbSize || cbSize > sizeof(reportCopy))
     {
         return STATUS_BUFFER_TOO_SMALL;
     }
 
-    RtlCopyMemory(pInputPkt->reportBuffer, pClass->pHidReport, pClass->cbHidReportSize);
-    ((PUCHAR)pInputPkt->reportBuffer)[0] = pClass->uReportID;
-    ((PUCHAR)pInputPkt->reportBuffer)[1] = HID_USAGE_SENSOR_STATE_READY_ENUM;
-    ((PUCHAR)pInputPkt->reportBuffer)[2] = HID_USAGE_SENSOR_EVENT_POLL_RESPONSE_ENUM;
-    pInputPkt->reportBufferLen = (ULONG)pClass->cbHidReportSize;
+    KeAcquireSpinLock(&pSensor->Lock, &oldIrql);
+    RtlCopyMemory(reportCopy, pClass->pHidReport, cbSize);
+    KeReleaseSpinLock(&pSensor->Lock, oldIrql);
+
+    reportCopy[0] = pClass->uReportID;
+    reportCopy[1] = HID_USAGE_SENSOR_STATE_READY_ENUM;
+    reportCopy[2] = HID_USAGE_SENSOR_EVENT_POLL_RESPONSE_ENUM;
+    RtlCopyMemory(pInputPkt->reportBuffer, reportCopy, cbSize);
+    pInputPkt->reportBufferLen = (ULONG)cbSize;
     return STATUS_SUCCESS;
 }
 
@@ -503,11 +547,14 @@ static NTSTATUS HIDSensorEventToCollect(PINPUT_CLASS_COMMON pClass, PVIRTIO_INPU
     UCHAR uPowerState;
     ULONG uIntervalMs;
     ULONGLONG ullNow;
+    KIRQL oldIrql;
 
     UNREFERENCED_PARAMETER(pEvent);
 
+    KeAcquireSpinLock(&pSensor->Lock, &oldIrql);
     if (!pSensor->bSamplePending)
     {
+        KeReleaseSpinLock(&pSensor->Lock, oldIrql);
         return STATUS_SUCCESS;
     }
     pSensor->bSamplePending = FALSE;
@@ -529,6 +576,7 @@ static NTSTATUS HIDSensorEventToCollect(PINPUT_CLASS_COMMON pClass, PVIRTIO_INPU
         uReportingState == HID_USAGE_SENSOR_PROPERTY_REPORTING_STATE_NO_EVENTS_WK_ENUM ||
         uPowerState == HID_USAGE_SENSOR_PROPERTY_POWER_STATE_D4_POWER_OFF_ENUM)
     {
+        KeReleaseSpinLock(&pSensor->Lock, oldIrql);
         return STATUS_SUCCESS;
     }
 
@@ -540,6 +588,7 @@ static NTSTATUS HIDSensorEventToCollect(PINPUT_CLASS_COMMON pClass, PVIRTIO_INPU
         pSensor->bHasReported = TRUE;
         pClass->bDirty = TRUE;
     }
+    KeReleaseSpinLock(&pSensor->Lock, oldIrql);
 
     return STATUS_SUCCESS;
 }
@@ -547,12 +596,14 @@ static NTSTATUS HIDSensorEventToCollect(PINPUT_CLASS_COMMON pClass, PVIRTIO_INPU
 static NTSTATUS HIDSensorEventToReport(PINPUT_CLASS_COMMON pClass, PVIRTIO_INPUT_EVENT pEvent)
 {
     PINPUT_CLASS_SENSOR pSensor = (PINPUT_CLASS_SENSOR)pClass;
+    KIRQL oldIrql;
 
     if (pEvent->type != EV_ABS)
     {
         return STATUS_SUCCESS;
     }
 
+    KeAcquireSpinLock(&pSensor->Lock, &oldIrql);
     if (pSensor->Kind == SensorKindAccel)
     {
         PSENSOR_ACCEL_INPUT_REPORT pRep = (PSENSOR_ACCEL_INPUT_REPORT)pClass->pHidReport;
@@ -570,6 +621,7 @@ static NTSTATUS HIDSensorEventToReport(PINPUT_CLASS_COMMON pClass, PVIRTIO_INPUT
                 pRep->sZ = (SHORT)ScaleToMilliUnits(lRaw, pSensor->lResZ, -ACCEL_RANGE_MG, ACCEL_RANGE_MG);
                 break;
             default:
+                KeReleaseSpinLock(&pSensor->Lock, oldIrql);
                 return STATUS_SUCCESS;
         }
         pRep->uReportID = pClass->uReportID;
@@ -594,6 +646,7 @@ static NTSTATUS HIDSensorEventToReport(PINPUT_CLASS_COMMON pClass, PVIRTIO_INPUT
                 pRep->lZ = ScaleToMilliUnits(lRaw, pSensor->lResZ, -GYRO_RANGE_MDEG_S, GYRO_RANGE_MDEG_S);
                 break;
             default:
+                KeReleaseSpinLock(&pSensor->Lock, oldIrql);
                 return STATUS_SUCCESS;
         }
         pRep->uReportID = pClass->uReportID;
@@ -601,6 +654,7 @@ static NTSTATUS HIDSensorEventToReport(PINPUT_CLASS_COMMON pClass, PVIRTIO_INPUT
         pRep->uSensorEvent = HID_USAGE_SENSOR_EVENT_DATA_UPDATED_ENUM;
         pSensor->bSamplePending = TRUE;
     }
+    KeReleaseSpinLock(&pSensor->Lock, oldIrql);
 
     return STATUS_SUCCESS;
 }
@@ -618,6 +672,7 @@ static NTSTATUS HIDSensorProbeAccel(PINPUT_DEVICE pContext, PDYNAMIC_ARRAY pHidD
     }
 
     pSensor->Kind = SensorKindAccel;
+    KeInitializeSpinLock(&pSensor->Lock);
     pSensor->Common.uReportID = (UCHAR)(pContext->uNumOfClasses + 1);
     pSensor->Common.cbHidReportSize = sizeof(SENSOR_ACCEL_INPUT_REPORT);
     pSensor->Common.GetFeatureFunc = HIDSensorGetFeature;
@@ -696,6 +751,8 @@ static NTSTATUS HIDSensorProbeAccel(PINPUT_DEVICE pContext, PDYNAMIC_ARRAY pHidD
     HIDAppend2(pHidDesc, HID_TAG_USAGE, HID_USAGE_SENSOR_DATA_MOTION_ACCELERATION_Z_AXIS);
     HIDAppend2(pHidDesc, HID_TAG_INPUT, HID_DATA_FLAG_VARIABLE);
 
+    // Reset global Unit Exponent back to 0 so it never leaks to later collections
+    HIDAppend2(pHidDesc, HID_TAG_UNIT_EXPONENT, 0);
     HIDAppend1(pHidDesc, HID_TAG_END_COLLECTION);
 
     status = RegisterClass(pContext, &pSensor->Common);
@@ -727,6 +784,7 @@ static NTSTATUS HIDSensorProbeGyro(PINPUT_DEVICE pContext, PDYNAMIC_ARRAY pHidDe
     }
 
     pSensor->Kind = SensorKindGyro;
+    KeInitializeSpinLock(&pSensor->Lock);
     pSensor->Common.uReportID = (UCHAR)(pContext->uNumOfClasses + 1);
     pSensor->Common.cbHidReportSize = sizeof(SENSOR_GYRO_INPUT_REPORT);
     pSensor->Common.GetFeatureFunc = HIDSensorGetFeature;
@@ -805,6 +863,8 @@ static NTSTATUS HIDSensorProbeGyro(PINPUT_DEVICE pContext, PDYNAMIC_ARRAY pHidDe
     HIDAppend2(pHidDesc, HID_TAG_USAGE, HID_USAGE_SENSOR_DATA_MOTION_ANGULAR_VELOCITY_Z_AXIS);
     HIDAppend2(pHidDesc, HID_TAG_INPUT, HID_DATA_FLAG_VARIABLE);
 
+    // Reset global Unit Exponent back to 0 so it never leaks to later collections
+    HIDAppend2(pHidDesc, HID_TAG_UNIT_EXPONENT, 0);
     HIDAppend1(pHidDesc, HID_TAG_END_COLLECTION);
 
     status = RegisterClass(pContext, &pSensor->Common);
@@ -852,6 +912,13 @@ HIDSensorProbe(PINPUT_DEVICE pContext, PDYNAMIC_ARRAY pHidDesc, PVIRTIO_INPUT_CF
         ClearInputCfgBit(pAxes, ABS_RY);
         ClearInputCfgBit(pAxes, ABS_RZ);
     }
+
+    // Clear magnetometer hat axes (if advertised on motion devices) so they do not
+    // trigger spurious joystick/tablet probes.
+    ClearInputCfgBit(pAxes, ABS_HAT0X);
+    ClearInputCfgBit(pAxes, ABS_HAT0Y);
+    ClearInputCfgBit(pAxes, ABS_HAT1X);
+    ClearInputCfgBit(pAxes, ABS_HAT1Y);
 
 Exit:
     TraceEvents(TRACE_LEVEL_INFORMATION, DBG_INIT, "<-- %s (%08x)\n", __FUNCTION__, status);
