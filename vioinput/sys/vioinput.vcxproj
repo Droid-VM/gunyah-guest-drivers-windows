@@ -145,6 +145,7 @@
     <ClCompile Include="HidJoystick.c" />
     <ClCompile Include="HidKeyboard.c" />
     <ClCompile Include="HidMouse.c" />
+    <ClCompile Include="HidSensor.c" />
     <ClCompile Include="HidTablet.c" />
     <ClCompile Include="IsrDpc.c" />
     <ClCompile Include="KeyMap.c" />
