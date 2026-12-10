@@ -14,10 +14,9 @@
 #include <wdf.h>
 #include <initguid.h>
 
-#define DROIDVM_THERMAL_MAGIC 0x54454D50u /* "TEMP" */
+#define DROIDVM_THERMAL_MAGIC     0x54454D50u /* "TEMP" */
 
-#define IOCTL_DROIDVM_GET_THERMAL \
-    CTL_CODE(FILE_DEVICE_UNKNOWN, 0x800, METHOD_BUFFERED, FILE_ANY_ACCESS)
+#define IOCTL_DROIDVM_GET_THERMAL CTL_CODE(FILE_DEVICE_UNKNOWN, 0x800, METHOD_BUFFERED, FILE_ANY_ACCESS)
 
 // {A1BC18C0-A7C8-11d1-BF3C-00A0C9062910} — standard root\WMI MSAcpi_ThermalZoneTemperature
 DEFINE_GUID(MSAcpi_ThermalZoneTemperature_GUID,
@@ -103,9 +102,9 @@ static BOOLEAN QueryHostThermal(_In_ PDEVICE_CONTEXT DevCtx, _Out_ PDROIDVM_THER
 }
 
 NTSTATUS ThermalEvtWmiQueryInstance(_In_ WDFWMIINSTANCE WmiInstance,
-                                           _In_ ULONG OutBufferSize,
-                                           _Out_writes_bytes_to_(OutBufferSize, *BufferUsed) PVOID OutBuffer,
-                                           _Out_ PULONG BufferUsed)
+                                    _In_ ULONG OutBufferSize,
+                                    _Out_writes_bytes_to_(OutBufferSize, *BufferUsed) PVOID OutBuffer,
+                                    _Out_ PULONG BufferUsed)
 {
     WDFDEVICE device = WdfWmiInstanceGetDevice(WmiInstance);
     PDEVICE_CONTEXT devCtx = GetDeviceContext(device);
@@ -155,10 +154,10 @@ NTSTATUS ThermalEvtWmiQueryInstance(_In_ WDFWMIINSTANCE WmiInstance,
 }
 
 VOID ThermalEvtIoDeviceControl(_In_ WDFQUEUE Queue,
-                                      _In_ WDFREQUEST Request,
-                                      _In_ size_t OutputBufferLength,
-                                      _In_ size_t InputBufferLength,
-                                      _In_ ULONG IoControlCode)
+                               _In_ WDFREQUEST Request,
+                               _In_ size_t OutputBufferLength,
+                               _In_ size_t InputBufferLength,
+                               _In_ ULONG IoControlCode)
 {
     NTSTATUS status = STATUS_INVALID_DEVICE_REQUEST;
     size_t bytes = 0;
@@ -180,10 +179,16 @@ VOID ThermalEvtIoDeviceControl(_In_ WDFQUEUE Queue,
             {
                 PDEVICE_CONTEXT devCtx = GetDeviceContext(WdfIoQueueGetDevice(Queue));
                 DROIDVM_THERMAL_DATA data;
-                QueryHostThermal(devCtx, &data);
-                RtlCopyMemory(outBuf, &data, sizeof(data));
-                bytes = sizeof(data);
-                status = STATUS_SUCCESS;
+                if (QueryHostThermal(devCtx, &data))
+                {
+                    RtlCopyMemory(outBuf, &data, sizeof(data));
+                    bytes = sizeof(data);
+                    status = STATUS_SUCCESS;
+                }
+                else
+                {
+                    status = STATUS_DEVICE_NOT_READY;
+                }
             }
         }
     }
@@ -231,9 +236,9 @@ NTSTATUS ThermalEvtDeviceAdd(_In_ WDFDRIVER Driver, _Inout_ PWDFDEVICE_INIT Devi
 
     RtlInitUnicodeString(&cbName, L"\\Callback\\DroidVmThermal");
     InitializeObjectAttributes(&oa, &cbName, OBJ_CASE_INSENSITIVE | OBJ_PERMANENT, NULL, NULL);
-    (VOID)ExCreateCallback(&devCtx->CallbackObject, &oa, TRUE, TRUE);
+    (VOID) ExCreateCallback(&devCtx->CallbackObject, &oa, TRUE, TRUE);
 
-    (VOID)WdfDeviceCreateSymbolicLink(device, &symLink);
+    (VOID) WdfDeviceCreateSymbolicLink(device, &symLink);
 
     WDF_IO_QUEUE_CONFIG_INIT_DEFAULT_QUEUE(&queueConfig, WdfIoQueueDispatchParallel);
     queueConfig.EvtIoDeviceControl = ThermalEvtIoDeviceControl;

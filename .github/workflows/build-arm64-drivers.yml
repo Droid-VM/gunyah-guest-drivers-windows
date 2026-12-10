@@ -265,7 +265,7 @@ jobs:
           # INSTALL.cmd (UAC launcher) + install-drivers.ps1 install the 6 pVM drivers
           # (rdmapool, pvmpower, viostor, vioscsi, vioinput, NetKVM -- NetKVM last) and remove
           # older versions.
-          Copy-Item .install_scripts\INSTALL.cmd, .install_scripts\install-drivers.ps1, .install_scripts\pvmpower-devnode.ps1 out\ -Force
+          Copy-Item .install_scripts\INSTALL.cmd, .install_scripts\install-drivers.ps1, .install_scripts\pvmpower-devnode.ps1, .install_scripts\droidvm-thermal-devnode.ps1 out\ -Force
           Write-Host "[pkg] bundled out\INSTALL.cmd + installer scripts"
 
           Remove-Item $pfx -Force   # 不上傳私鑰
