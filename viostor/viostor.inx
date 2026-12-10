@@ -90,7 +90,7 @@ HKR,,TypesSupported,%REG_DWORD%,7
 
 [pnpsafe_pci_addreg]
 HKR, "Parameters\PnpInterface", "5", %REG_DWORD%, 0x00000001
-HKR, "Parameters", "BusType", %REG_DWORD%, 0x00000011
+HKR, "Parameters", "BusType", %REG_DWORD%, 0x00000001
 HKR, "Parameters", DmaRemappingCompatible,0x00010001,0
 ; Completion reaping. On some platforms (e.g. restricted-DMA-pool / Gunyah) a completion
 ; interrupt to an idle vCPU is delivered late or not at all, stalling I/O until the 250ms
