@@ -2,7 +2,7 @@ $ErrorActionPreference='Continue'
 $base = $PSScriptRoot
 Write-Host "DroidVM ARM64 driver installer" -ForegroundColor Cyan
 # NetKVM LAST: on a protected VM, touching a live NIC can bugcheck; do the others first.
-$order = @('rdmapool','pvmpower','viostor','vioscsi','vioinput','viosnd','NetKVM')
+$order = @('rdmapool','pvmpower','viostor','vioscsi','vioinput','viosnd','viofs','NetKVM')
 
 function Get-Pkgs {
   $r=@(); $pub=$null
@@ -28,5 +28,87 @@ foreach($d in $order){
   if(-not $new){ $new = $after | Select-Object -Last 1 }
   foreach($p in $after){ if($p -ne $new){ Write-Host ("  remove old " + $p); pnputil /delete-driver $p /uninstall | Out-Null } }
 }
+
+# VirtIO-FS user-mode service (VirtioFsSvc) + WinFsp setup so shared folders auto-mount on boot.
+$viofsExe = Join-Path $base 'drivers\viofs\virtiofs.exe'
+if(Test-Path $viofsExe){
+  Write-Host ""
+  Write-Host "== setup VirtioFsSvc (VirtIO-FS shared folders) ==" -ForegroundColor Cyan
+  $svcDir = Join-Path $env:ProgramFiles 'Virtio-Win\VioFS'
+  $svcDst = Join-Path $svcDir 'virtiofs.exe'
+  New-Item -ItemType Directory -Path $svcDir -Force | Out-Null
+
+  $existingSvc = Get-Service -Name 'VirtioFsSvc' -ErrorAction SilentlyContinue
+  if($existingSvc -and $existingSvc.Status -ne 'Stopped'){
+    Stop-Service -Name 'VirtioFsSvc' -Force -ErrorAction SilentlyContinue
+  }
+  Copy-Item -Path $viofsExe -Destination $svcDst -Force
+
+  # Ensure WinFsp is installed (required by virtiofs.exe to expose the shared folder drive letter).
+  if(-not (Get-Service -Name 'WinFsp.Launcher' -ErrorAction SilentlyContinue)){
+    $localMsi = Get-ChildItem $base -Filter 'winfsp*.msi' -ErrorAction SilentlyContinue | Select-Object -First 1
+    $downloadedMsi = $false
+    $msiPath = if($localMsi){ $localMsi.FullName } else { Join-Path $env:TEMP 'winfsp-2.2.26323.msi' }
+    $winfspSha256 = '36CE01F9EEDBBE6842B7FB4BEDC79D7D4F71983E8ACEB6877B46A07B331C7E19'
+    if(-not $localMsi){
+      $winfspUrl = 'https://github.com/winfsp/winfsp/releases/download/v2.2/winfsp-2.2.26323.msi'
+      Write-Host "  WinFsp not found; downloading $winfspUrl ..."
+      try {
+        Invoke-WebRequest -Uri $winfspUrl -OutFile $msiPath -UseBasicParsing -TimeoutSec 30
+        $downloadedMsi = $true
+        $actualHash = (Get-FileHash -Path $msiPath -Algorithm SHA256).Hash
+        if($actualHash -ine $winfspSha256){
+          Write-Host "  ERROR: WinFsp MSI SHA-256 mismatch (expected $winfspSha256, got $actualHash); aborting install." -ForegroundColor Red
+          Remove-Item -Path $msiPath -Force -ErrorAction SilentlyContinue
+          $msiPath = $null
+          $downloadedMsi = $false
+        }
+      } catch {
+        Write-Host "  WARN: could not download WinFsp (offline?): $($_.Exception.Message)" -ForegroundColor Yellow
+        Write-Host "  Install WinFsp manually, then run: Start-Service VirtioFsSvc" -ForegroundColor Yellow
+        if(Test-Path $msiPath){ Remove-Item -Path $msiPath -Force -ErrorAction SilentlyContinue }
+        $msiPath = $null
+        $downloadedMsi = $false
+      }
+    }
+    if($msiPath -and (Test-Path $msiPath)){
+      try {
+        Write-Host "  installing WinFsp ($msiPath)..."
+        $p = Start-Process msiexec.exe -ArgumentList '/i',"`"$msiPath`"",'/qn','/norestart' -Wait -PassThru
+        if($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010){
+          Write-Host "  WARN: WinFsp msiexec failed with exit code $($p.ExitCode)" -ForegroundColor Yellow
+        } else {
+          Write-Host "  WinFsp installed (msiexec exit: $($p.ExitCode))"
+        }
+      } finally {
+        if($downloadedMsi -and (Test-Path $msiPath)){
+          Remove-Item -Path $msiPath -Force -ErrorAction SilentlyContinue
+        }
+      }
+    }
+  }
+
+  # Register VirtioFsSvc idempotently (depends on WinFsp.Launcher + VirtioFsDrv, starts on boot).
+  # Escape embedded quotes for PowerShell 5.1 -> sc.exe argument passing so SCM keeps the quoted path.
+  $quotedSvcBin = "\`"$svcDst\`""
+  if($existingSvc){
+    & sc.exe config VirtioFsSvc 'binPath=' $quotedSvcBin 'start=' 'auto' 'depend=' 'WinFsp.Launcher/VirtioFsDrv' 'DisplayName=' 'VirtIO FS Service' | Out-Null
+  } else {
+    & sc.exe create VirtioFsSvc 'binPath=' $quotedSvcBin 'start=' 'auto' 'depend=' 'WinFsp.Launcher/VirtioFsDrv' 'DisplayName=' 'VirtIO FS Service' | Out-Null
+  }
+
+  if(Get-Service -Name 'WinFsp.Launcher' -ErrorAction SilentlyContinue){
+    Start-Service -Name 'WinFsp.Launcher' -ErrorAction SilentlyContinue
+    $hasFsDev = Get-PnpDevice -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -match 'VEN_1AF4&DEV_105A' -and $_.Status -eq 'OK' }
+    if($hasFsDev){
+      Start-Service -Name 'VirtioFsSvc' -ErrorAction SilentlyContinue
+      $st = (Get-Service -Name 'VirtioFsSvc' -ErrorAction SilentlyContinue).Status
+      Write-Host "  VirtioFsSvc status: $st" -ForegroundColor Green
+    } else {
+      Write-Host "  VirtioFsSvc registered (will auto-mount when a VirtIO-FS shared folder is attached)."
+    }
+  }
+}
+
 Write-Host ""
 Write-Host "DONE. Reboot so the boot drivers (viostor/rdmapool) load the new version." -ForegroundColor Green
