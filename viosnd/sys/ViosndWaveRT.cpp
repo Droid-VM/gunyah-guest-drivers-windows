@@ -1739,11 +1739,11 @@ CViosndMiniportWaveRTStream::RenderWorkerLoop()
     ULONG targetOutstanding;
     KEVENT tickEvent;
     PEX_TIMER hrTimer = NULL;
+    BOOLEAN timerResRaised = FALSE;
     PVOID waitObjects[3];
     ULONG waitCount = 2;
 
     KeSetPriorityThread(KeGetCurrentThread(), LOW_REALTIME_PRIORITY);
-    ExSetTimerResolution(10000u, TRUE);
     interval.QuadPart = -(10LL * VIOSND_RENDER_POLL_INTERVAL_US);
     KeInitializeEvent(&tickEvent, SynchronizationEvent, FALSE);
     hrTimer = ExAllocateTimer(ViosndHighResTickCallback,
@@ -1757,6 +1757,9 @@ CViosndMiniportWaveRTStream::RenderWorkerLoop()
         ExSetTimer(hrTimer, -20000LL, 20000LL, &setParams);
         waitObjects[2] = &tickEvent;
         waitCount = 3;
+    } else {
+        ExSetTimerResolution(10000u, TRUE);
+        timerResRaised = TRUE;
     }
 
     if (m_Capture) {
@@ -1765,7 +1768,9 @@ CViosndMiniportWaveRTStream::RenderWorkerLoop()
             hrTimer = NULL;
         }
         CaptureWorkerLoop();
-        ExSetTimerResolution(0u, FALSE);
+        if (timerResRaised) {
+            ExSetTimerResolution(0u, FALSE);
+        }
         return;
     }
 
@@ -1889,7 +1894,9 @@ CViosndMiniportWaveRTStream::RenderWorkerLoop()
         ExDeleteTimer(hrTimer, TRUE, TRUE, NULL);
         hrTimer = NULL;
     }
-    ExSetTimerResolution(0u, FALSE);
+    if (timerResRaised) {
+        ExSetTimerResolution(0u, FALSE);
+    }
     if (m_OutstandingWrites != 0) {
         VIOSND_LOG(DPFLTR_IHVDRIVER_ID,
                    DPFLTR_ERROR_LEVEL,
@@ -2631,8 +2638,13 @@ CViosndMiniportWaveRTStream::GetPosition(_Out_ PKSAUDIO_POSITION Position)
                                 ViosndCyclicTargetOutstandingPackets(m_NotificationCount) :
                                 ViosndTargetOutstandingPackets(m_NotificationCount);
     }
-    writeLead = (ULONGLONG)m_PacketSize * min(max(targetOutstanding, 1u),
-                                              max(m_SubPacketsPerOsPacket, 1u));
+    {
+        ULONG leadPackets = max(targetOutstanding, 1u);
+        if (m_SubPacketsPerOsPacket > 1u) {
+            leadPackets = min(leadPackets, m_SubPacketsPerOsPacket);
+        }
+        writeLead = (ULONGLONG)m_PacketSize * leadPackets;
+    }
     if (m_RenderFallbackActive) {
         writeLead *= 3u;
     }
@@ -2797,25 +2809,34 @@ CViosndMiniportWaveRTStream::AllocateBufferWithNotification(
 {
     ULONG allocationRequest;
     ULONG requestedNotificationCount;
-    ULONG osUnitBytes;
-    ULONG subPerOsPacket;
-    ULONG minTotalBytes;
+    ULONGLONG osUnitBytes;
+    ULONGLONG subPerOsPacket;
+    ULONGLONG minTotalBytes;
     ULONGLONG totalSize;
+    ULONG pageAlignSteps;
 
     requestedNotificationCount = NotificationCount != 0 ? NotificationCount : 2u;
-    osUnitBytes = requestedNotificationCount * m_PeriodBytes;
-    if (osUnitBytes == 0) {
+    osUnitBytes = (ULONGLONG)requestedNotificationCount * m_PeriodBytes;
+    if (osUnitBytes == 0 || osUnitBytes > MAXULONG) {
         return STATUS_INVALID_BUFFER_SIZE;
     }
-    minTotalBytes = max(RequestedSize, VIOSND_DEFAULT_BUFFER_BYTES);
-    subPerOsPacket = (minTotalBytes + osUnitBytes - 1u) / osUnitBytes;
+    minTotalBytes = max((ULONGLONG)RequestedSize, (ULONGLONG)VIOSND_DEFAULT_BUFFER_BYTES);
+    subPerOsPacket = (minTotalBytes + osUnitBytes - 1ULL) / osUnitBytes;
     if (subPerOsPacket == 0) {
-        subPerOsPacket = 1u;
+        subPerOsPacket = 1ULL;
     }
-    while ((((ULONGLONG)osUnitBytes * subPerOsPacket) % PAGE_SIZE) != 0) {
+    pageAlignSteps = 0;
+    while (subPerOsPacket <= (MAXULONG / osUnitBytes) &&
+           ((osUnitBytes * subPerOsPacket) % PAGE_SIZE) != 0 &&
+           pageAlignSteps < PAGE_SIZE) {
         subPerOsPacket++;
+        pageAlignSteps++;
     }
-    totalSize = (ULONGLONG)osUnitBytes * subPerOsPacket;
+    if (subPerOsPacket > (MAXULONG / osUnitBytes) ||
+        ((osUnitBytes * subPerOsPacket) % PAGE_SIZE) != 0) {
+        return STATUS_INVALID_BUFFER_SIZE;
+    }
+    totalSize = osUnitBytes * subPerOsPacket;
     if (totalSize > MAXULONG) {
         return STATUS_INVALID_BUFFER_SIZE;
     }
@@ -2828,7 +2849,7 @@ CViosndMiniportWaveRTStream::AllocateBufferWithNotification(
                                           CacheType);
     if (NT_SUCCESS(status)) {
         m_OsNotificationCount = requestedNotificationCount;
-        m_SubPacketsPerOsPacket = max(m_BufferSize / osUnitBytes, 1u);
+        m_SubPacketsPerOsPacket = max((ULONG)((ULONGLONG)m_BufferSize / osUnitBytes), 1u);
         m_NotificationCount = m_OsNotificationCount * m_SubPacketsPerOsPacket;
         m_PacketSize = m_PeriodBytes;
         m_OsPacketSize = m_SubPacketsPerOsPacket * m_PeriodBytes;
