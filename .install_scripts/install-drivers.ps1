@@ -1,8 +1,16 @@
 $ErrorActionPreference='Continue'
 $base = $PSScriptRoot
 Write-Host "DroidVM ARM64 driver installer" -ForegroundColor Cyan
+# Import bundled test-signing cert when present so unsigned/test-signed packages install cleanly.
+$cer = Join-Path $base 'DroidVM_Test.cer'
+if (Test-Path $cer) {
+  Write-Host "== import certificate : DroidVM_Test.cer ==" -ForegroundColor Cyan
+  foreach ($store in 'Root', 'TrustedPublisher') {
+    Import-Certificate -FilePath $cer -CertStoreLocation "Cert:\LocalMachine\$store" | Out-Null
+  }
+}
 # NetKVM LAST: on a protected VM, touching a live NIC can bugcheck; do the others first.
-$order = @('rdmapool','pvmpower','viostor','vioscsi','vioinput','viosnd','NetKVM')
+$order = @('rdmapool','pvmpower','viostor','vioscsi','vioinput','viosnd','pvpanic','droidvm-null','NetKVM')
 
 function Get-Pkgs {
   $r=@(); $pub=$null

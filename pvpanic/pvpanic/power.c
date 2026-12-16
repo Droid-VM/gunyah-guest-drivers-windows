@@ -154,12 +154,11 @@ NTSTATUS PVPanicEvtDevicePrepareHardware(IN WDFDEVICE Device,
     else if (context->MemBaseAddress)
     {
         BusType |= PVPANIC_PCI;
-        SupportedFeature = *(PUCHAR)(context->MemBaseAddress);
+        SupportedFeature = READ_REGISTER_UCHAR((PUCHAR)(context->MemBaseAddress));
         TraceEvents(TRACE_LEVEL_INFORMATION,
                     DBG_POWER,
-                    "read feature 0x%p *MemBaseAddress 0x%x SupportedFeature 0x%x \n",
+                    "read feature 0x%p SupportedFeature 0x%x \n",
                     context->MemBaseAddress,
-                    *(PUSHORT)(context->MemBaseAddress),
                     SupportedFeature);
     }
     if (SupportedFeature & (PVPANIC_PANICKED | PVPANIC_CRASHLOADED))
