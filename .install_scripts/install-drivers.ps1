@@ -10,7 +10,7 @@ if (Test-Path $cer) {
   }
 }
 # NetKVM LAST: on a protected VM, touching a live NIC can bugcheck; do the others first.
-$order = @('rdmapool','pvmpower','viostor','vioscsi','vioinput','viosnd','pvpanic','droidvm-null','NetKVM')
+$order = @('rdmapool','pvmpower','droidvm-thermal','viostor','vioscsi','vioinput','viosnd','pvpanic','droidvm-null','NetKVM')
 
 function Get-Pkgs {
   $r=@(); $pub=$null
@@ -29,6 +29,7 @@ foreach($d in $order){
   # pvmpower binds to a root-enumerated ROOT\PVMPOWER device; create the devnode
   # (idempotent, also cleans filter-era leftovers) before installing its package.
   if($d -eq 'pvmpower'){ & (Join-Path $base 'pvmpower-devnode.ps1') }
+  if($d -eq 'droidvm-thermal'){ & (Join-Path $base 'droidvm-thermal-devnode.ps1') }
   $before = @(Get-Pkgs | Where-Object { $_.Orig -eq $orig } | ForEach-Object Pub)
   pnputil /add-driver $inf.FullName /install | Write-Host
   $after = @(Get-Pkgs | Where-Object { $_.Orig -eq $orig } | ForEach-Object Pub)
