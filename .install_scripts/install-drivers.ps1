@@ -102,12 +102,12 @@ if(Test-Path $viofsExe){
   }
 
   # Register VirtioFsSvc idempotently (depends on WinFsp.Launcher + VirtioFsDrv, starts on boot).
-  # Escape embedded quotes for PowerShell 5.1 -> sc.exe argument passing so SCM keeps the quoted path.
-  $quotedSvcBin = "\`"$svcDst\`""
-  if($existingSvc){
-    & sc.exe config VirtioFsSvc 'binPath=' $quotedSvcBin 'start=' 'auto' 'depend=' 'WinFsp.Launcher/VirtioFsDrv' 'DisplayName=' 'VirtIO FS Service' | Out-Null
-  } else {
-    & sc.exe create VirtioFsSvc 'binPath=' $quotedSvcBin 'start=' 'auto' 'depend=' 'WinFsp.Launcher/VirtioFsDrv' 'DisplayName=' 'VirtIO FS Service' | Out-Null
+  # Use Start-Process with a raw argument string so PowerShell 5.1 does not double-quote binPath=.
+  $scVerb = if($existingSvc){ 'config' } else { 'create' }
+  $scArgs = "$scVerb VirtioFsSvc binPath= `"\`"$svcDst\`"`" start= auto depend= WinFsp.Launcher/VirtioFsDrv DisplayName= `"VirtIO FS Service`""
+  $scProc = Start-Process -FilePath 'sc.exe' -ArgumentList $scArgs -Wait -NoNewWindow -PassThru
+  if($scProc.ExitCode -ne 0){
+    Write-Host "  WARN: sc.exe $scVerb VirtioFsSvc failed with exit code $($scProc.ExitCode)" -ForegroundColor Yellow
   }
 
   if(Get-Service -Name 'WinFsp.Launcher' -ErrorAction SilentlyContinue){
