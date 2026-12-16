@@ -36,5 +36,9 @@ foreach($d in $order){
   if(-not $new){ $new = $after | Select-Object -Last 1 }
   foreach($p in $after){ if($p -ne $new){ Write-Host ("  remove old " + $p); pnputil /delete-driver $p /uninstall | Out-Null } }
 }
+# Keep Windows RTC in UTC so boot-start driver signature NotBefore checks never fail in UTC+N timezones
+$tzKey = 'HKLM:\SYSTEM\CurrentControlSet\Control\TimeZoneInformation'
+if (-not (Test-Path $tzKey)) { New-Item -Path $tzKey -Force | Out-Null }
+Set-ItemProperty -Path $tzKey -Name RealTimeIsUniversal -Type DWord -Value 1
 Write-Host ""
 Write-Host "DONE. Reboot so the boot drivers (viostor/rdmapool) load the new version." -ForegroundColor Green
