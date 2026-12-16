@@ -84,6 +84,8 @@ typedef struct _tagInputClassCommon
     BOOLEAN bDirty;
 
     NTSTATUS (*GetFeatureFunc)(struct _tagInputClassCommon *pClass, PHID_XFER_PACKET pFeaturePkt);
+    NTSTATUS (*SetFeatureFunc)(struct _tagInputClassCommon *pClass, PHID_XFER_PACKET pFeaturePkt);
+    NTSTATUS (*GetInputReportFunc)(struct _tagInputClassCommon *pClass, PHID_XFER_PACKET pInputPkt);
     NTSTATUS (*EventToCollectFunc)(struct _tagInputClassCommon *pClass, PVIRTIO_INPUT_EVENT pEvent);
     NTSTATUS (*EventToReportFunc)(struct _tagInputClassCommon *pClass, PVIRTIO_INPUT_EVENT pEvent);
     NTSTATUS(*ReportToEventFunc)
@@ -149,6 +151,8 @@ enum virtio_input_config_select
     VIRTIO_INPUT_CFG_EV_BITS = 0x11,
     VIRTIO_INPUT_CFG_ABS_INFO = 0x12,
 };
+
+#define INPUT_PROP_ACCELEROMETER 0x06
 
 struct virtio_input_absinfo
 {
@@ -248,6 +252,10 @@ typedef struct virtio_input_event_with_request
 #define ABS_WHEEL          0x08
 #define ABS_GAS            0x09
 #define ABS_BRAKE          0x0a
+#define ABS_HAT0X          0x10
+#define ABS_HAT0Y          0x11
+#define ABS_HAT1X          0x12
+#define ABS_HAT1Y          0x13
 #define ABS_PRESSURE       0x18
 #define ABS_DISTANCE       0x19
 #define ABS_TILT_X         0x1a
@@ -373,6 +381,9 @@ HIDJoystickProbe(PINPUT_DEVICE pContext,
                  PDYNAMIC_ARRAY pHidDesc,
                  PVIRTIO_INPUT_CFG_DATA pAxes,
                  PVIRTIO_INPUT_CFG_DATA pButtons);
+
+NTSTATUS
+HIDSensorProbe(PINPUT_DEVICE pContext, PDYNAMIC_ARRAY pHidDesc, PVIRTIO_INPUT_CFG_DATA pAxes);
 
 static inline PVOID VIOInputAlloc(SIZE_T cbNumberOfBytes)
 {
