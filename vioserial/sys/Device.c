@@ -440,6 +440,11 @@ VOID VIOSerialDrainQueue(IN struct virtqueue *vq)
 {
     PPORT_BUFFER buf;
 
+    if (!vq)
+    {
+        return;
+    }
+
     TraceEvents(TRACE_LEVEL_VERBOSE, DBG_INIT, "--> %s\n", __FUNCTION__);
     while (buf = (PPORT_BUFFER)virtqueue_detach_unused_buf(vq))
     {
@@ -498,7 +503,10 @@ VIOSerialEvtDeviceD0Exit(IN WDFDEVICE Device, IN WDF_POWER_DEVICE_STATE TargetSt
 
     PAGED_CODE();
 
-    VIOSerialDrainQueue(pContext->c_ivq);
+    if (pContext->c_ivq)
+    {
+        VIOSerialDrainQueue(pContext->c_ivq);
+    }
 
     VIOSerialShutDownAllQueues(Device);
 

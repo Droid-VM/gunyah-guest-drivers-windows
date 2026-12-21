@@ -95,6 +95,10 @@ VOID VIOSerialCtrlWorkHandler(IN WDFDEVICE Device)
 
     vq = pContext->c_ivq;
     ASSERT(vq);
+    if (!vq)
+    {
+        return;
+    }
 
     WdfSpinLockAcquire(pContext->CInVqLock);
     while ((buf = virtqueue_get_buf(vq, &len)))
